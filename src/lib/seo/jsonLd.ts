@@ -13,7 +13,8 @@ type Schema = Record<string, unknown>;
 const ORG_ID = `${SITE.url}/#organization`;
 const WEBSITE_ID = `${SITE.url}/#website`;
 
-export function organizationSchema(): Schema {
+/** `sameAs`: the official profiles (the footer's social links); the built-in list if not given. */
+export function organizationSchema(sameAs: readonly string[] = SITE.sameAs): Schema {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
@@ -25,7 +26,7 @@ export function organizationSchema(): Schema {
     logo: absoluteUrl(SITE.logoPath),
     description: SITE.description,
     email: SITE.supportEmail,
-    sameAs: SITE.sameAs,
+    sameAs,
   };
 }
 

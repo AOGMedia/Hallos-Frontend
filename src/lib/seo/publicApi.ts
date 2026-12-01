@@ -3,6 +3,12 @@ import type { Series, SeriesCreator } from '@/types/series';
 import { isLegacyLiveClass } from '@/lib/live/providers';
 import { DEFAULT_EVENT, normalizeEvent, type FeaturedEvent } from '@/data/featuredEvent';
 import type { TeamMember } from '@/components/team/types';
+import {
+  DEFAULT_SOCIAL_LINKS,
+  normalizeSocialLinks,
+  SOCIAL_LINKS_TAG,
+  type SocialLink,
+} from '@/data/socialLinks';
 
 /**
  * Server-only module. Server-side reads of PUBLIC backend endpoints, for server-rendered pages,
@@ -311,6 +317,35 @@ export async function fetchDepartmentCourses(
     3600
   );
   return data?.success ? data.courses.map(toPublicCourse) : null;
+}
+
+// ── Footer social links ─────────────────────────────────────────────────────
+
+/**
+ * The footer's social links, from the site's own cache: page loads never call
+ * the API. The cache is dropped only when the backend says the links changed
+ * (POST /api/revalidate with the "social-links" tag), so the API is asked once
+ * per change; as a safety net it also refreshes once a day. A slow (3s), down
+ * or odd response gives the built-in links.
+ */
+export async function fetchSocialLinks(): Promise<SocialLink[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(`${API_URL}/api/site/social-links`, {
+      cache: 'force-cache',
+      next: { tags: [SOCIAL_LINKS_TAG], revalidate: 86400 },
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return DEFAULT_SOCIAL_LINKS;
+    const body = (await res.json()) as { success?: boolean; data?: { links?: unknown } };
+    return (body.success && normalizeSocialLinks(body.data?.links)) || DEFAULT_SOCIAL_LINKS;
+  } catch {
+    return DEFAULT_SOCIAL_LINKS;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ── Investor relations (/investor-relations) ───────────────────────────────

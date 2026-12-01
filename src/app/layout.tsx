@@ -10,6 +10,8 @@ import { organizationSchema, websiteSchema } from "@/lib/seo/jsonLd";
 import { Suspense } from "react";
 import { SAVED_LOGIN_KEYS } from "@/components/nav/account/savedLogin";
 import { NetworkStatusBar } from "@/features/network/NetworkStatusBar";
+import { SocialLinksProvider } from "@/components/sections/SocialLinksProvider";
+import { fetchSocialLinks } from "@/lib/seo/publicApi";
 
 // No `alternates.canonical` here on purpose: it would be inherited by every
 // page that doesn't set its own, pointing them all at the homepage.
@@ -77,11 +79,13 @@ export const viewport: Viewport = {
   themeColor: SITE.themeColor,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // From the site's own cache (no API call per page; see fetchSocialLinks).
+  const socialLinks = await fetchSocialLinks();
   return (
     // suppressHydrationWarning: the script below may set data-saved-login on
     // <html> before React hydrates.
@@ -104,13 +108,15 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased">
-        <JsonLd data={[organizationSchema(), websiteSchema()]} />
+        <JsonLd data={[organizationSchema(socialLinks.map((l) => l.url)), websiteSchema()]} />
         <Header />
         <Suspense fallback={null}>
           <ReferralTracker />
         </Suspense>
         <ScrollRestorationDisabler />
-        <QueryProvider>{children}</QueryProvider>
+        <SocialLinksProvider links={socialLinks}>
+          <QueryProvider>{children}</QueryProvider>
+        </SocialLinksProvider>
         {/* Network status bar: offline / slow connection / can't reach Hallos, on every page. */}
         <NetworkStatusBar />
       </body>
