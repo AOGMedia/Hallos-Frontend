@@ -15,7 +15,9 @@ import {
   Gift,
   Users,
   Bell,
+  Trophy,
 } from "lucide-react";
+import { useCanHostQuizClasses } from "@/features/quiz-classes/hooks";
 import Image from "next/image";
 import Badge from "@/components/comingSoon/Badge";
 import Link from "next/link";
@@ -72,6 +74,7 @@ export function Sidebar({
   const [activeItem, setActiveItem] = useState("Home");
   const pathname = usePathname();
   const router = useRouter();
+  const canHostQuizClasses = useCanHostQuizClasses();
 
   // Handle escape key to close mobile sidebar
   useEffect(() => {
@@ -128,6 +131,7 @@ export function Sidebar({
   const defaultUserMenuItems: MenuItem[] = [
     { name: "Agencies", icon: Building2, href: "/dashboard/agency" },
     { name: "Wallet", icon: Wallet, href: "/dashboard/wallet" },
+    ...(canHostQuizClasses ? [{ name: "Quiz classes", icon: Trophy, href: "/dashboard/quiz-classes" }] : []),
   ];
   
   const defaultSettingsMenuItems: MenuItem[] = [
@@ -152,6 +156,7 @@ export function Sidebar({
 
   const defaultCreateDropdownItems = [
     { label: "Upload", icon: Upload, onClick: handleUpload },
+    ...(canHostQuizClasses ? [{ label: "Quiz class", icon: Trophy, onClick: () => router.push("/quiz-classes/studio/new") }] : []),
     // { label: "Import", icon: Download, onClick: handleImport },
     // { label: "Shorts", icon: Video, onClick: handleShorts },
     // { label: "Create Post", icon: PenSquare, onClick: handleCreatePost },
