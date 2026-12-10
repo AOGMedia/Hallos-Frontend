@@ -14,6 +14,8 @@ import { QuestionsStep } from "./steps/QuestionsStep";
 import { ReviewStep } from "./steps/ReviewStep";
 import { RewardsStep } from "./steps/RewardsStep";
 import type { StepProps } from "./steps/types";
+import { SharePanel } from "./SharePanel";
+import { HostRoomCard } from "./HostRoomCard";
 import { StatusPanel } from "./StatusPanel";
 import { PrimaryButton, SecondaryButton, Sheet } from "./ui";
 
@@ -286,6 +288,8 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
         {notice ? <Banner tone="info">{notice}</Banner> : null}
         {serverError && !serverError.field ? <Banner tone="danger">{serverError.message}</Banner> : null}
         {quiz && quiz.status !== "draft" ? <StatusPanel quiz={quiz} onUpdated={(next) => { adopt(next); setDraft(toDraft(next)); dirty.current = false; }} /> : null}
+        {quiz && (quiz.status === "open" || quiz.status === "live") ? <HostRoomCard quiz={quiz} /> : null}
+        {quiz && (quiz.status === "open" || quiz.status === "live") ? <SharePanel quiz={quiz} /> : null}
         {approved ? (
           <p className="px-1 text-[13px] leading-relaxed text-white/50">
             You can change the start time, length and contestant limit freely. Other changes send the quiz back to review.

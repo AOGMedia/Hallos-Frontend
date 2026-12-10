@@ -124,6 +124,10 @@ export interface QuizClass extends Draft {
   cancelReason: string | null;
   /** Set when a save sent an approved quiz back to review. */
   notice?: string;
+  /** Once approved: how many registered, the public link, and a join link per team. */
+  registrations?: { confirmed: number };
+  shareUrl?: string | null;
+  teamLinks?: Array<{ teamId: string; name: string; url: string }>;
 }
 
 export interface QuizSummary {
@@ -192,7 +196,8 @@ function toError(error: unknown): QuizApiError {
   return new QuizApiError(friendlyErrorMessage(error), null, null, null);
 }
 
-async function call<T>(request: Promise<{ data: { data: T } }>): Promise<T> {
+/** Unwraps the { success, data } envelope; failures become a QuizApiError. */
+export async function call<T>(request: Promise<{ data: { data: T } }>): Promise<T> {
   try {
     return (await request).data.data;
   } catch (error) {

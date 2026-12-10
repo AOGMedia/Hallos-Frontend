@@ -78,15 +78,16 @@ export function Header() {
     };
   }, []);
 
-  const isAuthRoute = pathname==="/signin" || pathname==="/signup" || pathname.startsWith("/dashboard")|| pathname.startsWith("/live")|| pathname.startsWith("/not-found")|| pathname.startsWith("/payments")|| pathname.startsWith("/series")|| pathname.startsWith("/series/")||pathname.startsWith("/admin")||pathname.startsWith("/campaign/")||pathname.startsWith("/email-portal")||pathname.startsWith("/feedback/")||pathname.startsWith("/quiz-classes/");
+  const isAuthRoute = pathname==="/signin" || pathname==="/signup" || pathname.startsWith("/dashboard")|| pathname.startsWith("/live")|| pathname.startsWith("/not-found")|| pathname.startsWith("/payments")|| pathname.startsWith("/series")|| pathname.startsWith("/series/")||pathname.startsWith("/admin")||pathname.startsWith("/campaign/")||pathname.startsWith("/email-portal")||pathname.startsWith("/feedback/")||pathname.startsWith("/quiz-classes/studio")||/^\/quiz-classes\/[^/]+\/room/.test(pathname);
 
   const isCourseRoute = pathname.startsWith("/course");
+  const isQuizRoute = pathname === "/quiz-classes" || pathname.startsWith("/quiz-classes/");
   const isBlogRoute = pathname.startsWith("/blog");
   const isEventsRoute = pathname.startsWith("/events");
 
   // Signed-in people get the app's own navigation (a Back bar on these pages),
   // not the visitor menu with Log In / Sign Up.
-  if (isAuthRoute || ((isCourseRoute || isBlogRoute || isEventsRoute) && signedIn)) {
+  if (isAuthRoute || ((isCourseRoute || isBlogRoute || isEventsRoute || isQuizRoute) && signedIn)) {
     return null;
   }
   return (

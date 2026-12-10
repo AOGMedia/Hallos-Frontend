@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import { FakeRoom } from "./fake-room";
 
 /**
  * An in-memory stand-in for the Hallos backend, enough for the quiz class
@@ -65,6 +66,31 @@ const POOL = Array.from({ length: 6 }, (_, i) => ({
   topic: null,
 }));
 
+/** A quiz class as contestants see it (the public page). */
+export type FakePublic = Json & {
+  id: string;
+  status: string;
+  title: string;
+  kind: "standard" | "competition";
+  currency: "NGN" | "USD";
+  startsAt: string;
+  pricePoints: number;
+  registered: number;
+  maxContestants: number;
+  teams: Array<{ id: string; name: string; badge: string; colour: string; cap: number | null; members: number; token: string }>;
+  isHost: boolean;
+};
+export type FakeRegistration = {
+  id: string;
+  status: "pending" | "confirmed" | "cancelled";
+  method: "free" | "wallet" | "card";
+  team: { id: string; name: string; colour: string } | null;
+  payment: { status: string; amount: number; currency: "NGN" | "USD"; refundReason: string | null } | null;
+  registeredAt: string | null;
+  cancelledAt: string | null;
+  isTest: boolean;
+};
+
 const rewardPoints = (c: FakeClass) =>
   c.rewards.positions.reduce((s, p) => s + p, 0) + c.rewards.perCorrect * c.questions.length + (c.kind === "competition" ? c.rewards.teamPool : 0);
 
@@ -76,7 +102,100 @@ export class FakeApi {
     /** Every request body the builder sent, newest last. */
     saves: [] as Json[],
     nextId: 1,
+    /** False: /auth/me answers 401 (pair with removing the saved token). */
+    signedIn: true,
+    publics: new Map<string, FakePublic>(),
+    registrations: new Map<string, FakeRegistration>(),
+    /** Card checkouts opened: reference -> quiz id. */
+    checkouts: new Map<string, { quizId: string; amount: number; currency: "NGN" | "USD"; teamId: string | null }>(),
+    /** Checkouts the buyer finished paying. */
+    paid: new Set<string>(),
+    /** Every registration request body, newest last. */
+    registers: [] as Json[],
+    /** Contestants for the host's list, by quiz id. */
+    contestants: new Map<string, Array<{ id: string; userId: number; name: string; method: string; team: { name: string; colour: string } | null; registeredAt: string }>>(),
+    /** Quiz rooms, by quiz id (see fake-room.ts). */
+    rooms: new Map<string, FakeRoom>(),
   };
+
+  /** A quiz room for a quiz id. */
+  addRoom(id: string, options: ConstructorParameters<typeof FakeRoom>[1] = {}): FakeRoom {
+    const room = new FakeRoom(id, options);
+    this.state.rooms.set(id, room);
+    return room;
+  }
+
+  /** A quiz class on the public list. Defaults: open, free, starts in 3 days, 100 places. */
+  addPublic(patch: Partial<FakePublic> = {}): FakePublic {
+    const id = `22222222-2222-4222-8222-${String(this.state.nextId++).padStart(12, "0")}`;
+    const quiz: FakePublic = {
+      id,
+      status: "open",
+      title: "Friday Science Night",
+      description: "Fast questions about the world around us.",
+      coverUrl: null,
+      kind: "standard",
+      currency: "NGN",
+      startsAt: new Date(Date.now() + 3 * 86400_000).toISOString(),
+      durationMinutes: 45,
+      pricePoints: 0,
+      rewardPoints: 15,
+      questionCount: 10,
+      registered: 4,
+      maxContestants: 100,
+      host: { id: 9, name: "Bola Ade", avatarUrl: null },
+      sponsor: null,
+      points: { easy: 10, medium: 20, hard: 30 },
+      turnMode: false,
+      rewards: { positions: [10, 5], perCorrect: 0, teamPool: 0 },
+      teams: [],
+      isHost: false,
+      pointsName: "Hallos Points",
+      pointsShort: "HP",
+      ...patch,
+    };
+    this.state.publics.set(id, quiz);
+    return quiz;
+  }
+
+  private fees(q: FakePublic) {
+    if (!(q.pricePoints > 0)) return null;
+    const amount = (c: "NGN" | "USD") => Math.round(q.pricePoints * POINT_VALUE[c] * 100) / 100;
+    return { NGN: { amount: amount("NGN"), card: true }, USD: { amount: amount("USD"), card: amount("USD") >= 0.5 } };
+  }
+
+  private publicView(q: FakePublic, team: string | null) {
+    const { teams, ...rest } = q;
+    const joining = team ? teams.find((t) => t.token === team) : null;
+    return {
+      ...rest,
+      teams: teams.map(({ token, ...t }) => {
+        void token;
+        return t;
+      }),
+      joiningTeam: joining ? { id: joining.id, name: joining.name, colour: joining.colour } : null,
+      registration: this.state.signedIn ? (this.state.registrations.get(q.id) ?? null) : null,
+      fees: this.fees(q),
+    };
+  }
+
+  private confirm(q: FakePublic, method: FakeRegistration["method"], teamId: string | null, payment: FakeRegistration["payment"]) {
+    const team = q.teams.find((t) => t.id === teamId) ?? null;
+    if (team) team.members += 1;
+    q.registered += 1;
+    const registration: FakeRegistration = {
+      id: `reg-${q.id}`,
+      status: "confirmed",
+      method,
+      team: team ? { id: team.id, name: team.name, colour: team.colour } : null,
+      payment,
+      registeredAt: new Date().toISOString(),
+      cancelledAt: null,
+      isTest: false,
+    };
+    this.state.registrations.set(q.id, registration);
+    return registration;
+  }
 
   addClass(patch: Partial<FakeClass> = {}): FakeClass {
     const id = `11111111-1111-4111-8111-${String(this.state.nextId++).padStart(12, "0")}`;
@@ -142,6 +261,17 @@ export class FakeApi {
       hold: c.status === "open" ? { amount, currency: c.currency, points, heldAt: new Date().toISOString() } : null,
       walletBalance: { amount: this.state.balance[c.currency], currency: c.currency },
       fundDeadline: c.status === "awaiting_funds" && c.startsAt ? new Date(new Date(c.startsAt).getTime() - 86400_000).toISOString() : null,
+      ...(c.status === "open"
+        ? {
+            registrations: { confirmed: (this.state.contestants.get(c.id) ?? []).length },
+            shareUrl: `https://hallos.net/quiz-classes/${c.id}`,
+            teamLinks: (c.teams as Array<{ id?: string; name: string }>).map((t, i) => ({
+              teamId: t.id ?? `team-${i}`,
+              name: t.name,
+              url: `https://hallos.net/quiz-classes/${c.id}?team=tok${i}`,
+            })),
+          }
+        : {}),
     };
   }
 
@@ -180,12 +310,111 @@ export class FakeApi {
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
 
     if (path === "/auth/me" || path === "/api/auth/me") {
+      if (!this.state.signedIn) return fail(401, "Not signed in.");
       return ok({ id: "host-1", email: "host@example.com", firstname: "Ada", lastname: "Host", role: "user" });
     }
 
     const base = "/api/live-quiz";
     if (!path.startsWith(base)) return fail(404, "Not here.");
     const rest = path.slice(base.length);
+
+    // ----- The quiz room -----
+    const inRoom = /^\/room\/([^/]+)\/([a-z-]+)$/.exec(rest);
+    if (inRoom) {
+      const room = this.state.rooms.get(inRoom[1]);
+      if (!room) return fail(404, "This quiz class doesn’t exist.");
+      const answer = room.handle(inRoom[2], method, body);
+      if (!answer) return fail(404, "Not here.");
+      return answer.status === 200 ? ok(answer.data) : fail(answer.status, answer.message ?? "No.");
+    }
+
+    // ----- Contestants -----
+    if (rest === "/public/classes") {
+      const items = [...this.state.publics.values()].filter((q) => q.status === "open" || q.status === "live").map((q) => this.publicView(q, null));
+      return ok({ items, pagination: { page: 1, totalPages: 1, total: items.length } });
+    }
+    const pub = /^\/public\/classes\/([^/]+)$/.exec(rest);
+    if (pub) {
+      const q = this.state.publics.get(pub[1]);
+      return q ? ok(this.publicView(q, url.searchParams.get("team"))) : fail(404, "This quiz class doesn’t exist.");
+    }
+    if (rest === "/registrations/mine") {
+      const items = [...this.state.registrations.entries()].map(([quizId, r]) => {
+        const q = this.state.publics.get(quizId)!;
+        return {
+          id: q.id,
+          title: q.title,
+          coverUrl: null,
+          kind: q.kind,
+          status: q.status,
+          startsAt: q.startsAt,
+          durationMinutes: 45,
+          registration: { id: r.id, status: r.status, method: r.method, registeredAt: r.registeredAt },
+          team: r.team ? { name: r.team.name, colour: r.team.colour } : null,
+        };
+      });
+      return ok({ items });
+    }
+    if (rest === "/registrations/verify" && method === "POST") {
+      const checkout = this.state.checkouts.get(String(body.reference));
+      if (!checkout) return fail(404, "We couldn’t find that payment.");
+      const q = this.state.publics.get(checkout.quizId)!;
+      if (this.state.paid.has(String(body.reference)) && this.state.registrations.get(q.id)?.status !== "confirmed") {
+        this.confirm(q, "card", checkout.teamId, { status: "paid", amount: checkout.amount, currency: checkout.currency, refundReason: null });
+      }
+      return ok(this.state.registrations.get(q.id) ?? null);
+    }
+    const reg = /^\/classes\/([^/]+)\/(register|registration|registrations)$/.exec(rest);
+    if (reg?.[2] === "registrations") return ok({ items: this.state.contestants.get(reg[1]) ?? [] });
+    if (reg && this.state.publics.has(reg[1])) {
+      const q = this.state.publics.get(reg[1])!;
+      if (reg[2] === "registration" && method === "DELETE") {
+        const mine = this.state.registrations.get(q.id);
+        if (!mine || mine.status !== "confirmed") return fail(404, "You aren’t registered for this quiz.");
+        if (mine.method !== "free") return fail(409, "Paid places can’t be given up. If the quiz is cancelled, you get a full refund.");
+        Object.assign(mine, { status: "cancelled", cancelledAt: new Date().toISOString() });
+        q.registered -= 1;
+        return ok(mine);
+      }
+      // POST register
+      this.state.registers.push(body);
+      if (this.state.registrations.get(q.id)?.status === "confirmed") return fail(409, "You’re already registered for this quiz.");
+      if (q.registered >= q.maxContestants) return fail(409, "This quiz is full.");
+      let teamId: string | null = null;
+      if (q.kind === "competition") {
+        const team = body.teamToken ? q.teams.find((t) => t.token === body.teamToken) : q.teams.find((t) => t.id === body.teamId);
+        if (!team) return fail(409, "Choose a team to join.");
+        if (team.cap != null && team.members >= team.cap) return fail(409, "That team is full. Choose another one.");
+        teamId = team.id;
+      }
+      const fees = this.fees(q);
+      if (!fees) return ok({ status: "confirmed", registration: this.confirm(q, "free", teamId, null) });
+      const currency = body.currency as "NGN" | "USD";
+      const amount = fees[currency].amount;
+      if (body.method === "wallet") {
+        const balance = this.state.balance[currency];
+        if (balance < amount) {
+          return fail(402, "Your wallet doesn’t have enough for the entry fee. Top up or pay by card.", {
+            details: { currency, amount, balance, shortfall: Math.round((amount - balance) * 100) / 100 },
+          });
+        }
+        this.state.balance[currency] = balance - amount;
+        return ok({ status: "confirmed", registration: this.confirm(q, "wallet", teamId, { status: "paid", amount, currency, refundReason: null }) });
+      }
+      const reference = currency === "USD" ? `cs_test_${this.state.nextId++}` : `LQR-${this.state.nextId++}`;
+      this.state.checkouts.set(reference, { quizId: q.id, amount, currency, teamId });
+      this.state.registrations.set(q.id, {
+        id: `reg-${q.id}`,
+        status: "pending",
+        method: "card",
+        team: null,
+        payment: { status: "initiated", amount, currency, refundReason: null },
+        registeredAt: null,
+        cancelledAt: null,
+        isTest: false,
+      });
+      return ok({ status: "checkout", url: `https://checkout.fake/${reference}` });
+    }
 
     if (rest === "/config") {
       return ok({ enabled: this.state.canHost, canHost: this.state.canHost, pointsName: "Hallos Points", pointsShort: "HP", pointValue: POINT_VALUE, limits: LIMITS });

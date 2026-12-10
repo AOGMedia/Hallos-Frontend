@@ -134,6 +134,9 @@ export function StatusPanel({ quiz, onUpdated }: { quiz: QuizClass; onUpdated: (
           <div className="space-y-4 pt-1">
             <p className="text-sm leading-relaxed text-white/65">
               It can’t be undone.{quiz.hold ? ` The ${formatMoney(quiz.hold.amount, quiz.hold.currency)} held for rewards goes back to your wallet.` : ""}
+              {quiz.registrations?.confirmed
+                ? ` ${quiz.registrations.confirmed} ${quiz.registrations.confirmed === 1 ? "contestant is" : "contestants are"} told, and every entry fee is refunded in full.`
+                : ""}
             </p>
             <Field label="Why are you cancelling?" htmlFor="qc-cancel-reason" optional>
               <TextArea id="qc-cancel-reason" value={reason} onChange={setReason} maxLength={500} placeholder="Contestants who joined will see this." />

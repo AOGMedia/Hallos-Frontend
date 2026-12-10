@@ -6,6 +6,7 @@ import { CalendarClock, ChevronRight, HelpCircle, Loader2, Plus, Trophy } from "
 import { resolveAvatarUrl } from "@/components/ui/Avatar";
 import { quizApi, quizKeys, type QuizConfig, type QuizSummary } from "../api";
 import { formatMoney, formatWhen, pointsToMoney, STATUS_TEXT } from "../lib/draft";
+import { EmptyScene, type SceneKind } from "./EmptyScene";
 import { Pill, surface } from "./ui";
 
 const STUDIO = "/quiz-classes/studio";
@@ -21,6 +22,11 @@ export function MyQuizClasses() {
         <div>
           <h1 className="text-2xl font-semibold">Quiz classes</h1>
           <p className="mt-1 text-sm text-white/55">Host live quizzes with rewards for the best players.</p>
+          {config.data?.canHost ? (
+            <Link href="/quiz-classes" className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-primary underline-offset-4 hover:underline">
+              Browse upcoming
+            </Link>
+          ) : null}
         </div>
         {config.data?.canHost ? (
           <Link
@@ -39,23 +45,24 @@ export function MyQuizClasses() {
           <Loader2 className="h-7 w-7 animate-spin text-white/40" />
         </div>
       ) : config.isError ? (
-        <Empty title="Couldn’t load quiz classes" text={(config.error as Error).message} />
+        <Empty kind="offline" title="Couldn’t load quiz classes" text={(config.error as Error).message} />
       ) : !config.data?.canHost ? (
-        <Empty title="Quiz classes aren’t open yet" text="Check back soon. We’ll let you know when you can host your own." />
+        <Empty kind="no-quizzes" title="Quiz classes aren’t open yet" text="Check back soon. We’ll let you know when you can host your own." />
       ) : mine.isError ? (
-        <Empty title="Couldn’t load your quiz classes" text={(mine.error as Error).message} />
+        <Empty kind="offline" title="Couldn’t load your quiz classes" text={(mine.error as Error).message} />
       ) : (mine.data?.length ?? 0) === 0 ? (
-        <div className={`${surface} flex flex-col items-center px-6 py-14 text-center`}>
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15">
-            <Trophy className="h-7 w-7 text-[#a99bff]" aria-hidden />
-          </span>
-          <h2 className="mt-4 text-lg font-semibold">Host your first quiz class</h2>
-          <p className="mt-1 max-w-sm text-sm text-white/55">
-            Write questions or pick them from the Hallos pool, set the rewards, and we’ll review it before it goes live.
-          </p>
-          <Link href={`${STUDIO}/new`} className="mt-6 flex min-h-12 items-center gap-2 rounded-2xl bg-primary px-6 text-[15px] font-semibold text-white">
-            <Plus className="h-5 w-5" /> Start building
-          </Link>
+        <div className={surface}>
+          <EmptyScene
+            heading="h2"
+            kind="no-quizzes"
+            title="Host your first quiz class"
+            text="Write questions or pick them from the Hallos pool, set the rewards, and we’ll review it before it goes live."
+            action={
+              <Link href={`${STUDIO}/new`} className="flex min-h-12 items-center gap-2 rounded-2xl bg-primary px-6 text-[15px] font-semibold text-white">
+                <Plus className="h-5 w-5" /> Start building
+              </Link>
+            }
+          />
         </div>
       ) : (
         <ul className="space-y-3" aria-label="Your quiz classes">
@@ -109,11 +116,10 @@ function Row({ item, config }: { item: QuizSummary; config: QuizConfig }) {
   );
 }
 
-function Empty({ title, text }: { title: string; text: string }) {
+function Empty({ title, text, kind }: { title: string; text: string; kind: SceneKind }) {
   return (
-    <div className={`${surface} px-6 py-14 text-center`}>
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="mx-auto mt-1 max-w-sm text-sm text-white/55">{text}</p>
+    <div className={surface}>
+      <EmptyScene heading="h2" kind={kind} title={title} text={text} />
     </div>
   );
 }
