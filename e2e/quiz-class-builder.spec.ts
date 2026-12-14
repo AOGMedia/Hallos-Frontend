@@ -204,8 +204,42 @@ test.describe("My quiz classes", () => {
     const rows = page.getByTestId("quiz-class-row");
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: "Maths Marathon" })).toContainText("Pay rewards");
+    await expect(rows.filter({ hasText: "Maths Marathon" })).toContainText("Pay the rewards to open it");
+    // The prizes show in MP and in money.
+    await expect(rows.filter({ hasText: "Maths Marathon" })).toContainText("15 MP");
+    await expect(rows.filter({ hasText: "Maths Marathon" })).toContainText("₦21,000.00");
+    // The filters: only drafts and things needing the host.
+    await page.getByRole("button", { name: /Upcoming/ }).click();
+    await expect(page.getByRole("heading", { name: "Nothing coming up yet" })).toBeVisible();
+    await page.getByRole("button", { name: /Needs you/ }).click();
+    await expect(rows).toHaveCount(2);
     await rows.filter({ hasText: "Maths Marathon" }).click();
     await expect(page.getByTestId("status-panel")).toContainText("Pay the rewards to open it");
+  });
+
+  test("an open quiz shows how full it is", async ({ page, api }) => {
+    api.readyClass({ title: "Maths Marathon", status: "open", maxContestants: 200, registered: 64 } as never);
+    await page.goto("/dashboard/quiz-classes");
+    await expect(page.getByTestId("seats")).toContainText("64 registered");
+    await expect(page.getByTestId("seats")).toContainText("of 200");
+  });
+
+  test("hosts are told what MP is worth and where the money goes", async ({ page, api }) => {
+    const quiz = api.readyClass({ pricePoints: 10 });
+    await page.goto(`/quiz-classes/studio/${quiz.id}`);
+    await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Format/ }).click();
+    // 10 MP at 1,400 naira each, minus the 20% Hallos share.
+    await expect(page.getByTestId("price-in-money")).toContainText("₦14,000.00 per contestant");
+    await expect(page.getByTestId("price-in-money")).toContainText("you get ₦11,200.00 after the 20% Hallos share");
+    await page.getByRole("button", { name: "What is MP?" }).click();
+    const sheet = page.getByRole("dialog", { name: "How Morgan Points work" });
+    await expect(sheet).toContainText("1 MP = ₦1,400.00");
+    await expect(sheet).toContainText("1 MP = $1.00");
+    await expect(sheet).toContainText("Whatever nobody wins comes back to you");
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Rewards/ }).click();
+    await expect(page.getByTestId("mp-explainer")).toContainText("Game scores aren’t MP");
   });
 
   test("first visit shows how to start", async ({ page }) => {

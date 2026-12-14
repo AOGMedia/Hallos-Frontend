@@ -46,6 +46,8 @@ export interface QuizConfig {
   pointsName: string;
   pointsShort: string;
   pointValue: Record<Currency, number>;
+  /** Hallos's share, in percent: of paid entry fees, and of prizes. Older servers don't send it. */
+  fees?: { entry: number; rewards: number };
   limits: Limits;
 }
 
@@ -174,6 +176,10 @@ export interface QuizSummary {
   questionCount: number;
   rewardPoints: number;
   updatedAt: string;
+  /** For the cards. Older servers don't send these. */
+  poster?: PosterSettings | null;
+  maxContestants?: number;
+  registered?: number;
   /** Set when the quiz is an episode of a repeating show. */
   showId?: string;
   episode?: number;

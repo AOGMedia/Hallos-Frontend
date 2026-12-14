@@ -549,7 +549,7 @@ export class FakeApi {
     }
 
     if (rest === "/config") {
-      return ok({ enabled: this.state.canHost, canHost: this.state.canHost, pointsName: "Morgan Points", pointsShort: "MP", pointValue: POINT_VALUE, limits: LIMITS });
+      return ok({ enabled: this.state.canHost, canHost: this.state.canHost, pointsName: "Morgan Points", pointsShort: "MP", pointValue: POINT_VALUE, fees: { entry: 20, rewards: 0 }, limits: LIMITS });
     }
     if (!this.state.canHost) return fail(403, "Quiz classes aren’t open yet. Check back soon.");
 
@@ -565,6 +565,9 @@ export class FakeApi {
         pricePoints: c.pricePoints,
         questionCount: c.questions.length,
         rewardPoints: rewardPoints(c),
+        poster: c.poster ?? { style: "auto", hideTitle: false },
+        maxContestants: c.maxContestants,
+        registered: (c as { registered?: number }).registered ?? 0,
         updatedAt: new Date().toISOString(),
         ...(this.episodesOf(c).length > 1 ? { showId: c.showId ?? c.id, episode: c.number ?? 1 } : {}),
       }));
