@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Share2, Trophy } from "lucide-react";
+import { Check, ChevronRight, Share2 } from "lucide-react";
 import { MemberBackBar } from "@/components/nav/MemberBackBar";
 import { useSignedIn } from "@/hooks/useSignedIn";
 import { QuizApiError } from "../api";
@@ -21,6 +21,7 @@ const NOTICE_CLASSES = {
   success: "bg-[#14c877]/12 text-[#7cf0bd]",
 } as const;
 
+import { ArenaPanel, ArenaRow } from "../components/Arena";
 /**
  * A repeating show: every episode, the season leaderboard (points added up
  * across the episodes played so far), and joining every upcoming episode at once.
@@ -291,66 +292,55 @@ function Season({ show }: { show: Show }) {
   const { season } = show;
   const meOutside = season.me && !season.people.some((p) => p.userId === season.me!.userId);
   return (
-    <section className={`${surface} mt-6 space-y-4 p-5`} aria-labelledby="show-season" data-testid="season">
-      <div className="space-y-1">
-        <h2 id="show-season" className="flex items-center gap-2 text-[17px] font-semibold text-white">
-          <Trophy className="h-5 w-5 text-[#ffc85c]" aria-hidden /> Season leaderboard
-        </h2>
-        <p className="text-sm text-white/55">
-          {season.episodesPlayed
+    <section className="mt-6 space-y-3" aria-labelledby="show-season" data-testid="season">
+      <h2 id="show-season" className="sr-only">
+        Season leaderboard
+      </h2>
+      <ArenaPanel
+        tag="Season"
+        kicker={show.title}
+        title="Season"
+        accent="Leaderboard"
+        badge={season.episodesPlayed ? `${season.episodesPlayed} ${season.episodesPlayed === 1 ? "episode" : "episodes"}` : undefined}
+        columns={season.people.length > 0}
+        accuracy={false}
+        note={
+          season.episodesPlayed
             ? `Points added up across ${season.episodesPlayed} ${season.episodesPlayed === 1 ? "episode" : "episodes"} so far.`
-            : "Points from every episode add up here."}
-        </p>
-      </div>
-      {season.people.length ? (
-        <ol className="space-y-1" data-testid="season-table">
-          {season.people.map((row) => (
-            <SeasonLine key={row.userId} row={row} mine={row.userId === season.me?.userId} />
-          ))}
-          {meOutside ? (
-            <>
-              <li aria-hidden className="py-1 text-center text-white/30">
-                ⋯
-              </li>
-              <SeasonLine row={season.me!} mine />
-            </>
-          ) : null}
-        </ol>
-      ) : (
-        <EmptyScene layout="inline" kind="no-season" title="The season hasn’t started" text="After the first episode, the top players show here." />
-      )}
+            : "Points from every episode add up here."
+        }
+      >
+        {season.people.length ? (
+          <ol className="space-y-1.5" data-testid="season-table">
+            {season.people.map((row) => (
+              <SeasonLine key={row.userId} row={row} mine={row.userId === season.me?.userId} />
+            ))}
+            {meOutside ? (
+              <>
+                <li aria-hidden className="py-0.5 text-center text-white/30">
+                  ⋯
+                </li>
+                <SeasonLine row={season.me!} mine />
+              </>
+            ) : null}
+          </ol>
+        ) : (
+          <EmptyScene layout="inline" kind="no-season" title="The season hasn’t started" text="After the first episode, the top players show here." />
+        )}
+      </ArenaPanel>
     </section>
   );
 }
 
 function SeasonLine({ row, mine }: { row: SeasonRow; mine: boolean }) {
-  const medal = row.rank === 1 ? "#ffb020" : row.rank === 2 ? "#c0c7d6" : row.rank === 3 ? "#d48f5a" : null;
   return (
-    <li className={`flex min-h-12 items-center gap-3 rounded-2xl px-3 py-2 ${mine ? "bg-primary/15" : ""}`}>
-      <span
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold tabular-nums"
-        style={medal ? { backgroundColor: medal, color: "#0d0f18" } : { color: "rgba(255,255,255,0.6)" }}
-      >
-        {row.rank}
-      </span>
-      {row.avatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- avatars come from several hosts
-        <img src={row.avatarUrl} alt="" loading="lazy" decoding="async" className="h-8 w-8 shrink-0 rounded-full object-cover" />
-      ) : (
-        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-semibold text-white/80">
-          {row.name.slice(0, 1)}
-        </span>
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-medium text-white">
-          {row.name}
-          {mine ? <span className="ml-2 text-xs font-normal text-white/60">You</span> : null}
-        </span>
-        <span className="block text-xs text-white/45">
-          {row.episodes} {row.episodes === 1 ? "episode" : "episodes"} · {row.correct} correct
-        </span>
-      </span>
-      <span className="shrink-0 text-[15px] font-semibold tabular-nums text-white">{row.points}</span>
-    </li>
+    <ArenaRow
+      rank={row.rank}
+      name={row.name}
+      you={mine}
+      avatarUrl={row.avatarUrl}
+      sub={`${row.correct} correct · ${row.episodes} ${row.episodes === 1 ? "episode" : "episodes"}`}
+      points={row.points}
+    />
   );
 }

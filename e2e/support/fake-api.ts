@@ -197,8 +197,8 @@ export class FakeApi {
       rewards: { positions: [10, 5], perCorrect: 0, teamPool: 0 },
       teams: [],
       isHost: false,
-      pointsName: "Hallos Points",
-      pointsShort: "HP",
+      pointsName: "Morgan Points",
+      pointsShort: "MP",
       ...patch,
     };
     this.state.publics.set(id, quiz);
@@ -464,8 +464,8 @@ export class FakeApi {
         }),
         season,
         joinAll: { count: toJoin.length, pricePoints, fees: pricePoints > 0 ? { NGN: { amount: sum("NGN") }, USD: { amount: sum("USD") } } : null },
-        pointsName: "Hallos Points",
-        pointsShort: "HP",
+        pointsName: "Morgan Points",
+        pointsShort: "MP",
         isHost: first.isHost,
       });
     }
@@ -549,7 +549,7 @@ export class FakeApi {
     }
 
     if (rest === "/config") {
-      return ok({ enabled: this.state.canHost, canHost: this.state.canHost, pointsName: "Hallos Points", pointsShort: "HP", pointValue: POINT_VALUE, limits: LIMITS });
+      return ok({ enabled: this.state.canHost, canHost: this.state.canHost, pointsName: "Morgan Points", pointsShort: "MP", pointValue: POINT_VALUE, limits: LIMITS });
     }
     if (!this.state.canHost) return fail(403, "Quiz classes aren’t open yet. Check back soon.");
 
@@ -676,9 +676,9 @@ export class FakeApi {
       }
       const contentChanged =
         ["awaiting_funds", "open"].includes(quiz.status) &&
-        JSON.stringify({ ...draft, startsAt: 0, durationMinutes: 0, maxContestants: 0 }) !==
+        JSON.stringify({ ...draft, startsAt: 0, durationMinutes: 0, maxContestants: 0, poster: 0 }) !==
           JSON.stringify(
-            Object.fromEntries(Object.keys(draft).map((k) => [k, ["startsAt", "durationMinutes", "maxContestants"].includes(k) ? 0 : quiz[k]])),
+            Object.fromEntries(Object.keys(draft).concat("poster").map((k) => [k, ["startsAt", "durationMinutes", "maxContestants", "poster"].includes(k) ? 0 : quiz[k]])),
           );
       Object.assign(quiz, draft, { version: quiz.version + 1 });
       if (contentChanged) {

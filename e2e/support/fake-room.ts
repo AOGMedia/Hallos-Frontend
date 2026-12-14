@@ -71,8 +71,8 @@ export class FakeRoom {
       teams: competition ? TEAMS : [],
       leaderboard: { people: [], teams: [], me: null },
       chat: { slowModeSeconds: 0, muted: false },
-      pointsName: "Hallos Points",
-      pointsShort: "HP",
+      pointsName: "Morgan Points",
+      pointsShort: "MP",
       me: { userId: role === "host" ? HOST.id : ME.userId, role, hand: null, attempted: false, teamId: competition && role !== "host" ? TEAMS[0].id : null },
       seq: 1,
       serverTime: new Date().toISOString(),
@@ -169,8 +169,8 @@ export class FakeRoom {
       people,
       teams: this.state.leaderboard.teams,
       me: this.state.leaderboard.me,
-      pointsName: "Hallos Points",
-      pointsShort: "HP",
+      pointsName: "Morgan Points",
+      pointsShort: "MP",
       ...(this.prizes ? { prizes: this.prizes } : {}),
     };
   }
@@ -248,8 +248,8 @@ export class FakeRoom {
             gifts: [{ code: "rose", name: "Rose", emoji: "🌹", animation: "bloom", points: 0.3, prices: { NGN: 420, USD: 0.3 } }],
             currency: "NGN",
             balances: { NGN: 1000, USD: 0 },
-            pointsName: "Hallos Points",
-            pointsShort: "HP",
+            pointsName: "Morgan Points",
+            pointsShort: "MP",
             canGift: s.status === "live",
           },
         };

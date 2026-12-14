@@ -85,10 +85,20 @@ export interface Sponsor {
 }
 
 /** Everything the builder edits and saves in one go. */
+/** How the quiz's card looks on the quiz classes page. */
+export interface PosterSettings {
+  /** "auto": we pick one of the five from the quiz id. */
+  style: "auto" | "bubble" | "arcade" | "sports" | "neon" | "comic";
+  /** The cover picture already shows the title: don't print it again. */
+  hideTitle: boolean;
+}
+
 export interface Draft {
   title: string;
   description: string;
   coverUrl: string | null;
+  /** Older servers don't send it. */
+  poster?: PosterSettings | null;
   kind: "standard" | "competition";
   currency: Currency;
   sponsor: Sponsor | null;
