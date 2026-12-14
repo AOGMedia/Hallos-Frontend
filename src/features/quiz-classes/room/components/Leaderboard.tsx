@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Trophy } from "lucide-react";
 import { roomApi, type BoardPerson, type Leaderboard as Board } from "../api";
 import { useRoom } from "../store";
+import { SCORE_SHORT } from "../score";
 import { EmptyScene } from "../../components/EmptyScene";
 
 /**
@@ -17,7 +18,7 @@ export const Leaderboard = memo(function Leaderboard({ id, compact = false }: { 
   const live = useRoom((s) => s.leaderboard);
   const teams = useRoom((s) => s.teams);
   const myId = useRoom((s) => s.me.userId);
-  const short = useRoom((s) => s.pointsShort || "pts");
+  const short = SCORE_SHORT;
   const [tab, setTab] = useState<"people" | "teams">("people");
   const [full, setFull] = useState<Board | null>(null);
   const myRow = useRef<HTMLLIElement>(null);

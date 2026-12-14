@@ -36,6 +36,8 @@ export class FakeRoom {
   };
   /** Every action request, newest last: { action, body }. */
   calls: Array<{ action: string; body: Json }> = [];
+  /** What GET results says was paid (tests set it; null leaves it out, like an older server). */
+  prizes: Json | null = null;
   private pushed = 0;
 
   constructor(
@@ -169,6 +171,7 @@ export class FakeRoom {
       me: this.state.leaderboard.me,
       pointsName: "Hallos Points",
       pointsShort: "HP",
+      ...(this.prizes ? { prizes: this.prizes } : {}),
     };
   }
 

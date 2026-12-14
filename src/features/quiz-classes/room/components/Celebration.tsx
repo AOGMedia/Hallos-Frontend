@@ -5,6 +5,7 @@ import { success, tap } from "../../lib/haptics";
 import type { RoomState } from "../api";
 import { useRoomStore } from "../store";
 import { playBuzz, playCheer, playPicked, playTimesUp, playWhoosh } from "../sounds";
+import { SCORE_SHORT } from "../score";
 
 type Moment =
   | { id: number; kind: "won"; title: string; detail: string; mine: boolean }
@@ -63,7 +64,7 @@ export const Celebration = memo(function Celebration() {
           kind: "won",
           mine,
           title: mine ? "You got it!" : `${winner?.name ?? "Someone"}${team ? ` · ${team}` : ""} got it!`,
-          detail: `+${b.points} ${now.pointsShort || "points"}`,
+          detail: `+${b.points} ${SCORE_SHORT}`,
         });
         playCheer();
         if (mine) success();

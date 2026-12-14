@@ -33,7 +33,34 @@ export type FakeClass = Json & {
   questions: FakeQuestion[];
   teams: Array<{ name: string; badge: string; colour: string; cap: number | null }>;
   rewards: { positions: number[]; perCorrect: number; teamPool: number };
+  /** Repeating shows: episodes share a showId (a lone quiz is its own show). */
+  showId?: string;
+  number?: number;
 };
+
+/** A show's season leaderboard as the backend sends it. */
+export type FakeSeason = {
+  episodesPlayed: number;
+  people: Array<{ rank: number; userId: number; name: string; avatarUrl: string | null; points: number; correct: number; episodes: number }>;
+  me: FakeSeason["people"][number] | null;
+};
+
+const APPROVED_OR_LATER = ["awaiting_funds", "open", "live", "ended"];
+
+/** Same steps as the backend's rules/series.js. */
+function stepDate(from: string, every: string, steps: number) {
+  const d = new Date(from);
+  if (every === "day") d.setUTCDate(d.getUTCDate() + steps);
+  else if (every === "week") d.setUTCDate(d.getUTCDate() + 7 * steps);
+  else if (every === "fortnight") d.setUTCDate(d.getUTCDate() + 14 * steps);
+  else {
+    const day = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + steps);
+    d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+  }
+  return d.toISOString();
+}
 
 export const LIMITS = {
   questionsMin: 3,
@@ -116,7 +143,27 @@ export class FakeApi {
     contestants: new Map<string, Array<{ id: string; userId: number; name: string; method: string; team: { name: string; colour: string } | null; registeredAt: string }>>(),
     /** Quiz rooms, by quiz id (see fake-room.ts). */
     rooms: new Map<string, FakeRoom>(),
+    /** Season leaderboards, by show id. Episodes are the publics whose series.showId matches. */
+    seasons: new Map<string, FakeSeason>(),
+    /** Every join-all request body, newest last. */
+    joinAlls: [] as Json[],
   };
+
+  /** A repeating show on the public side: `count` open episodes a week apart. Returns the show id and episodes. */
+  addShow(count: number, patch: Partial<FakePublic> = {}, season?: FakeSeason) {
+    const showId = `33333333-3333-4333-8333-${String(this.state.nextId++).padStart(12, "0")}`;
+    const first = Date.now() + 2 * 86400_000;
+    const episodes = Array.from({ length: count }, (_, i) =>
+      this.addPublic({
+        title: "Friday Science Night",
+        startsAt: new Date(first + i * 7 * 86400_000).toISOString(),
+        series: { showId, episode: i + 1 },
+        ...patch,
+      }),
+    );
+    this.state.seasons.set(showId, season ?? { episodesPlayed: 0, people: [], me: null });
+    return { showId, episodes };
+  }
 
   /** A quiz room for a quiz id. */
   addRoom(id: string, options: ConstructorParameters<typeof FakeRoom>[1] = {}): FakeRoom {
@@ -251,6 +298,24 @@ export class FakeApi {
     });
   }
 
+  /** The episodes of a host quiz's show, oldest first. */
+  private episodesOf(c: FakeClass) {
+    const showId = c.showId ?? c.id;
+    return [...this.state.classes.values()].filter((e) => (e.showId ?? e.id) === showId).sort((a, b) => (a.number ?? 1) - (b.number ?? 1));
+  }
+
+  private seriesOf(c: FakeClass) {
+    const episodes = this.episodesOf(c);
+    return {
+      showId: c.showId ?? c.id,
+      number: c.number ?? 1,
+      isSeries: episodes.length > 1,
+      sharedLocked: episodes.some((e) => e.id !== c.id && APPROVED_OR_LATER.includes(e.status)),
+      episodesMax: 12,
+      episodes: episodes.map((e) => ({ id: e.id, number: e.number ?? 1, status: e.status, startsAt: e.startsAt, questionCount: e.questions.length })),
+    };
+  }
+
   private view(c: FakeClass) {
     const points = rewardPoints(c);
     const amount = Math.round(points * POINT_VALUE[c.currency] * 100) / 100;
@@ -272,6 +337,7 @@ export class FakeApi {
             })),
           }
         : {}),
+      series: this.seriesOf(c),
     };
   }
 
@@ -338,6 +404,72 @@ export class FakeApi {
       const q = this.state.publics.get(pub[1]);
       return q ? ok(this.publicView(q, url.searchParams.get("team"))) : fail(404, "This quiz class doesn’t exist.");
     }
+    const showMatch = /^\/(?:public\/shows|shows)\/([^/]+)(\/register-all)?$/.exec(rest);
+    if (showMatch) {
+      const showId = showMatch[1];
+      const season = this.state.seasons.get(showId);
+      const episodes = [...this.state.publics.values()]
+        .filter((q) => (q.series as { showId: string } | undefined)?.showId === showId)
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+      if (!season || !episodes.length) return fail(404, "This show doesn’t exist.");
+      const mine = (q: FakePublic) => this.state.signedIn && this.state.registrations.get(q.id)?.status === "confirmed";
+      const toJoin = episodes.filter((q) => q.status === "open" && !mine(q) && q.registered < q.maxContestants);
+      const sum = (c: "NGN" | "USD") => Math.round(toJoin.reduce((s, q) => s + (this.fees(q)?.[c].amount ?? 0), 0) * 100) / 100;
+      const pricePoints = toJoin.reduce((s, q) => s + q.pricePoints, 0);
+
+      if (showMatch[2] && method === "POST") {
+        this.state.joinAlls.push(body);
+        if (body.method === "card") return fail(400, "To join every episode at once, pay from your wallet. Or register for each episode on its own.", { field: "method" });
+        if (!toJoin.length) return fail(409, "You’re already in every upcoming episode you can join.");
+        const first = episodes[0];
+        const teamId = first.kind === "competition" ? String(body.teamId ?? "") : null;
+        if (teamId !== null && !first.teams.some((t) => t.id === teamId)) return fail(409, "Choose a team to join.");
+        const currency = (body.currency as "NGN" | "USD") ?? first.currency;
+        const total = sum(currency);
+        if (pricePoints > 0 && this.state.balance[currency] < total) {
+          const balance = this.state.balance[currency];
+          return fail(402, "Your wallet doesn’t have enough for every episode. Top up, or register for each episode on its own.", {
+            details: { currency, amount: total, balance, shortfall: Math.round((total - balance) * 100) / 100 },
+          });
+        }
+        if (pricePoints > 0) this.state.balance[currency] -= total;
+        const skipped = episodes
+          .filter((q) => q.status === "open" && !toJoin.includes(q))
+          .map((q) => ({ id: q.id, number: (q.series as { episode: number }).episode, startsAt: q.startsAt, reason: "You’re already registered for this quiz." }));
+        for (const q of toJoin) {
+          const fee = this.fees(q);
+          this.confirm(q, fee ? "wallet" : "free", teamId, fee ? { status: "paid", amount: fee[currency].amount, currency, refundReason: null } : null);
+        }
+        return ok({
+          registered: toJoin.map((q) => ({ id: q.id, number: (q.series as { episode: number }).episode, startsAt: q.startsAt })),
+          skipped,
+          charged: pricePoints > 0 ? { amount: total, currency } : null,
+        });
+      }
+
+      const first = episodes[0];
+      return ok({
+        id: showId,
+        title: first.title,
+        description: first.description,
+        coverUrl: first.coverUrl,
+        kind: first.kind,
+        currency: first.currency,
+        host: first.host,
+        sponsor: first.sponsor,
+        teams: first.teams.map(({ id, name, badge, colour, cap }) => ({ id, name, badge, colour, cap })),
+        episodes: episodes.map((q) => {
+          const view = this.publicView(q, null);
+          return { ...view, number: (q.series as { episode: number }).episode, registeredByMe: Boolean(mine(q)) };
+        }),
+        season,
+        joinAll: { count: toJoin.length, pricePoints, fees: pricePoints > 0 ? { NGN: { amount: sum("NGN") }, USD: { amount: sum("USD") } } : null },
+        pointsName: "Hallos Points",
+        pointsShort: "HP",
+        isHost: first.isHost,
+      });
+    }
+
     if (rest === "/registrations/mine") {
       const items = [...this.state.registrations.entries()].map(([quizId, r]) => {
         const q = this.state.publics.get(quizId)!;
@@ -434,6 +566,7 @@ export class FakeApi {
         questionCount: c.questions.length,
         rewardPoints: rewardPoints(c),
         updatedAt: new Date().toISOString(),
+        ...(this.episodesOf(c).length > 1 ? { showId: c.showId ?? c.id, episode: c.number ?? 1 } : {}),
       }));
       return ok({ items });
     }
@@ -495,11 +628,33 @@ export class FakeApi {
     }
     if (rest === "/uploads/image" && method === "POST") return ok({ url: "/upload/cover-e2e.png" });
 
-    const match = /^\/classes\/([^/]+)(?:\/(submit|withdraw|fund|cancel))?$/.exec(rest);
+    const match = /^\/classes\/([^/]+)(?:\/(submit|withdraw|fund|cancel|episodes))?$/.exec(rest);
     if (!match) return fail(404, "Not found.");
     const quiz = this.state.classes.get(match[1]);
     if (!quiz) return fail(404, "This quiz class doesn’t exist.");
     const action = match[2];
+
+    if (action === "episodes" && method === "POST") {
+      const existing = this.episodesOf(quiz);
+      const room = 12 - existing.length;
+      const count = Number(body.count);
+      if (count > room) return fail(400, `A show can have at most 12 episodes, so you can add ${room} more.`, { field: "count" });
+      const latest = existing.map((e) => e.startsAt).filter((s): s is string => Boolean(s)).sort().at(-1);
+      if (!latest) return fail(400, "Set when this quiz starts first, so the next episodes can follow it.", { field: "startsAt" });
+      const showId = quiz.showId ?? quiz.id;
+      existing.forEach((e) => Object.assign(e, { showId, number: e.number ?? 1 }));
+      let number = Math.max(...existing.map((e) => e.number ?? 1));
+      const created: string[] = [];
+      for (let i = 1; i <= count; i++) {
+        number += 1;
+        // Settings and rewards copied, questions not (the backend does the same).
+        const keep = ["title", "description", "coverUrl", "kind", "currency", "sponsor", "durationMinutes", "maxContestants", "pricePoints", "points", "answerSeconds", "turnMode", "teams", "rewards"];
+        const settings = Object.fromEntries(keep.map((k) => [k, quiz[k]])) as Partial<FakeClass>;
+        const episode = this.addClass({ ...settings, showId, number, startsAt: stepDate(latest, String(body.every), i) });
+        created.push(episode.id);
+      }
+      return ok({ created, series: this.seriesOf(quiz) });
+    }
 
     if (!action && method === "GET") return ok(this.view(quiz));
     if (!action && method === "DELETE") {
@@ -512,6 +667,13 @@ export class FakeApi {
       if (quiz.status === "in_review") return fail(409, "This quiz is being reviewed. Withdraw it from review to make changes.");
       const { version, ...draft } = body;
       void version;
+      const shared = ["title", "description", "coverUrl", "kind", "currency", "sponsor", "teams"];
+      if (this.seriesOf(quiz).sharedLocked && shared.some((k) => k in draft && JSON.stringify(draft[k]) !== JSON.stringify(quiz[k]))) {
+        return fail(
+          409,
+          "The title, description, cover, type, currency, sponsor and teams are shared by every episode and are already approved, so they can’t change. You can still change this episode’s date, questions, rewards and price.",
+        );
+      }
       const contentChanged =
         ["awaiting_funds", "open"].includes(quiz.status) &&
         JSON.stringify({ ...draft, startsAt: 0, durationMinutes: 0, maxContestants: 0 }) !==

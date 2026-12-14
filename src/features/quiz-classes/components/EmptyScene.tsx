@@ -15,7 +15,7 @@ const INK = "#0f1422";
 const CARD = "#1d2436";
 const LINE = "rgba(255,255,255,0.14)";
 
-export type SceneKind = "no-quizzes" | "not-found" | "offline" | "no-contestants";
+export type SceneKind = "no-quizzes" | "not-found" | "offline" | "no-contestants" | "no-season";
 
 function Backdrop({ children }: { children: ReactNode }) {
   return (
@@ -80,6 +80,20 @@ const ART: Record<SceneKind, ReactNode> = {
       ))}
       <circle cx="100" cy="48" r="12" fill="none" stroke={GREEN} strokeWidth="4" strokeDasharray="5 5" />
       <path d="M100 42v12M94 48h12" stroke={GREEN} strokeWidth="4" strokeLinecap="round" />
+    </Backdrop>
+  ),
+  // A season table with empty rows and a star waiting for its first winner.
+  "no-season": (
+    <Backdrop>
+      <rect x="48" y="40" width="104" height="100" rx="12" fill={CARD} stroke={LINE} />
+      {[60, 84, 108].map((y, i) => (
+        <g key={y}>
+          <circle cx="66" cy={y + 6} r="7" fill={i === 0 ? AMBER : "#252d43"} />
+          <rect x="80" y={y + 2} width={i === 0 ? 44 : 36 - i * 4} height="8" rx="4" fill="rgba(255,255,255,0.18)" />
+          <rect x="130" y={y + 2} width="12" height="8" rx="4" fill={i === 0 ? PURPLE : "rgba(255,255,255,0.1)"} />
+        </g>
+      ))}
+      <path d="M140 28l4 8 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1z" fill={AMBER} />
     </Backdrop>
   ),
 };

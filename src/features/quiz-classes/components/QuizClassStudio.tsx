@@ -14,6 +14,7 @@ import { QuestionsStep } from "./steps/QuestionsStep";
 import { ReviewStep } from "./steps/ReviewStep";
 import { RewardsStep } from "./steps/RewardsStep";
 import type { StepProps } from "./steps/types";
+import { SeriesPanel } from "./SeriesPanel";
 import { SharePanel } from "./SharePanel";
 import { HostRoomCard } from "./HostRoomCard";
 import { StatusPanel } from "./StatusPanel";
@@ -51,7 +52,8 @@ export function QuizClassStudio({ id }: { id: string }) {
       <Message title="Couldn’t load this quiz class" text={(remote.error as Error).message} retry={() => remote.refetch()} />
     );
   }
-  return <Editor config={config.data} initial={isNew ? null : (remote.data ?? null)} />;
+  // Keyed by id so moving between a show's episodes starts a fresh editor.
+  return <Editor key={id} config={config.data} initial={isNew ? null : (remote.data ?? null)} />;
 }
 
 function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | null }) {
@@ -72,6 +74,8 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
   const editable = !quiz || AUTOSAVE.includes(status) || APPROVED.includes(status);
   const autosave = !quiz || AUTOSAVE.includes(status);
   const approved = APPROVED.includes(status);
+  /** Once anyone has registered, only the time, length and limit can change (the server refuses the rest). */
+  const registered = approved ? quiz?.registrations?.confirmed ?? 0 : 0;
 
   // Refs so the save loop always works with the newest values.
   const latest = useRef(draft);
@@ -126,7 +130,8 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
         if (error.status === 409 && error.field === "version") setSaveState("conflict");
         else {
           setSaveState("error");
-          if (error.status === 400) {
+          // 409 here is a rule (a locked price, or a series' shared details): show why.
+          if (error.status === 400 || error.status === 409) {
             setServerError({ field: error.field, message: error.message });
             if (error.field) setTried((t) => new Set(t).add(stepOfField(error.field)));
           }
@@ -192,6 +197,13 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
     setConfirmReview(false);
     const result = await save();
     if (result) success();
+  };
+
+  /** Puts back everything the host may no longer change, keeping their new time, length and limit. */
+  const keepAllowedChanges = () => {
+    if (!quiz) return;
+    change({ ...toDraft(quiz), startsAt: draft.startsAt, durationMinutes: draft.durationMinutes, maxContestants: draft.maxContestants });
+    setConfirmReview(false);
   };
 
   const submit = async () => {
@@ -290,9 +302,21 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
         {quiz && quiz.status !== "draft" ? <StatusPanel quiz={quiz} onUpdated={(next) => { adopt(next); setDraft(toDraft(next)); dirty.current = false; }} /> : null}
         {quiz && (quiz.status === "open" || quiz.status === "live") ? <HostRoomCard quiz={quiz} /> : null}
         {quiz && (quiz.status === "open" || quiz.status === "live") ? <SharePanel quiz={quiz} /> : null}
+        {quiz?.series ? (
+          <SeriesPanel
+            quiz={quiz}
+            onSeries={(series) => {
+              // The other episodes' cached copies have an old episode list.
+              series.episodes.forEach((e) => e.id !== quiz.id && queryClient.removeQueries({ queryKey: quizKeys.one(e.id) }));
+              adopt({ ...quiz, series });
+            }}
+          />
+        ) : null}
         {approved ? (
-          <p className="px-1 text-[13px] leading-relaxed text-white/50">
-            You can change the start time, length and contestant limit freely. Other changes send the quiz back to review.
+          <p data-testid="edit-rules" className="px-1 text-[13px] leading-relaxed text-white/50">
+            {registered > 0
+              ? `${registered} ${registered === 1 ? "person has" : "people have"} registered, so only the start time, length and contestant limit can change now. The price, teams, questions and rewards stay as they are.`
+              : "You can change the start time, length and contestant limit freely. Other changes send the quiz back to review."}
           </p>
         ) : null}
 
@@ -345,7 +369,18 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
         </footer>
       ) : null}
 
-      {confirmReview ? (
+      {confirmReview && registered > 0 ? (
+        <Sheet
+          title="Some changes can’t be saved"
+          onClose={() => setConfirmReview(false)}
+          footer={<PrimaryButton onClick={keepAllowedChanges}>Undo those changes</PrimaryButton>}
+        >
+          <p className="pt-1 text-sm leading-relaxed text-white/65">
+            {registered} {registered === 1 ? "person has" : "people have"} registered for this quiz, so only the start time, length and contestant
+            limit can change. Undo the other changes, then save.
+          </p>
+        </Sheet>
+      ) : confirmReview ? (
         <Sheet
           title="Send it back to review?"
           onClose={() => setConfirmReview(false)}

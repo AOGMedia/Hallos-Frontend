@@ -155,6 +155,47 @@ export interface Results extends Leaderboard {
   podium: BoardPerson[];
   pointsName: string;
   pointsShort: string;
+  /** Older servers don't send it. */
+  prizes?: Prizes;
+}
+
+export type PrizeKind = "position" | "per_correct" | "team_pool" | "leftover" | "fees";
+
+export interface PrizeLine {
+  kind: PrizeKind;
+  position: number | null;
+  points: number;
+  amount: number;
+  fee: number;
+  currency: Currency;
+}
+
+export interface PrizeWinner {
+  userId: number;
+  amount: number;
+  points: number;
+  currency: Currency;
+  lines?: PrizeLine[];
+}
+
+/**
+ * What the quiz paid: 'none' (no rewards), 'pending' (paying out now) or
+ * 'paid'. The host also gets their own credits and the summary.
+ */
+export interface Prizes {
+  status: "none" | "pending" | "paid";
+  currency?: Currency;
+  winners: PrizeWinner[];
+  mine: PrizeWinner | null;
+  host?: PrizeLine[];
+  summary?: {
+    currency: Currency;
+    held: number;
+    prizes: number;
+    returned: number;
+    winners: number;
+    entryFees: Partial<Record<Currency, { host: number; hallos: number; payments: number }>>;
+  } | null;
 }
 
 export interface QuizGift {

@@ -98,6 +98,11 @@ function Row({ item, config }: { item: QuizSummary; config: QuizConfig }) {
       <span className="min-w-0 flex-1 space-y-1.5">
         <span className="flex items-center gap-2">
           <Pill tone={status.tone}>{status.label}</Pill>
+          {item.episode ? (
+            <span data-testid="episode-chip" className="text-xs font-medium text-white/60">
+              Episode {item.episode}
+            </span>
+          ) : null}
           {item.kind === "competition" ? <span className="text-xs text-white/45">Competition</span> : null}
         </span>
         <span className="block truncate text-[15px] font-semibold text-white">{item.title || "Untitled quiz class"}</span>

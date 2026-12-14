@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, Clock, Hourglass, ListChecks, Loader2, Share2, Trophy, Users } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, Clock, Hourglass, ListChecks, Loader2, Share2, Trophy, Users } from "lucide-react";
 import { MemberBackBar } from "@/components/nav/MemberBackBar";
 import { useSignedIn } from "@/hooks/useSignedIn";
 import { QuizApiError } from "../api";
@@ -218,6 +218,16 @@ export function QuizClassPage({ id }: { id: string }) {
             {quiz.kind === "competition" ? <Pill tone="neutral">Team competition</Pill> : null}
           </div>
           <h1 className="text-[26px] font-bold leading-tight text-white sm:text-3xl">{quiz.title}</h1>
+          {quiz.series ? (
+            <Link
+              href={`/quiz-classes/shows/${quiz.series.showId}`}
+              data-testid="show-link"
+              className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            >
+              Episode {quiz.series.episode} · See the whole show
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </Link>
+          ) : null}
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               {quiz.host.avatarUrl ? (

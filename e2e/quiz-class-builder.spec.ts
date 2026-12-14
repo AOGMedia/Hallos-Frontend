@@ -136,6 +136,29 @@ test.describe("Quiz class builder", () => {
     expect(quiz.status).toBe("in_review");
   });
 
+  test("once someone registers, only the time, length and limit can change", async ({ page, api }) => {
+    const quiz = api.readyClass({ status: "open" });
+    api.state.contestants.set(quiz.id, [
+      { id: "c1", userId: 5, name: "Chidi Obi", method: "free", team: null, registeredAt: new Date().toISOString() },
+    ]);
+    await page.goto(`/quiz-classes/studio/${quiz.id}`);
+    await expect(page.getByTestId("edit-rules")).toContainText("1 person has registered, so only the start time, length and contestant limit can change now.");
+
+    await page.getByRole("button", { name: /^Format/ }).click();
+    await page.getByLabel("Starts").fill(localDateTime(6));
+    await page.getByRole("button", { name: /^Basics/ }).click();
+    await page.getByLabel("Title").fill("A new title");
+    await footerButton(page, "Save changes").click();
+    const sheet = page.getByRole("dialog", { name: "Some changes can’t be saved" });
+    await expect(sheet).toContainText("1 person has registered");
+    await sheet.getByRole("button", { name: "Undo those changes" }).click();
+    await expect(page.getByLabel("Title")).toHaveValue(quiz.title);
+
+    await footerButton(page, "Save changes").click();
+    await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+    expect(quiz.status).toBe("open");
+  });
+
   test("a change made elsewhere is caught, not overwritten", async ({ page, api }) => {
     const quiz = api.addClass({ title: "Shared quiz" });
     await page.goto(`/quiz-classes/studio/${quiz.id}`);

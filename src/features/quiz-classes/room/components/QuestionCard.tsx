@@ -5,6 +5,7 @@ import { Check, ChevronUp, X } from "lucide-react";
 import { tap } from "../../lib/haptics";
 import { useRoom, useRoomStore } from "../store";
 import { CountdownRing, useTimeLeft } from "./Countdown";
+import { SCORE_SHORT } from "../score";
 
 const LETTERS = ["A", "B", "C", "D", "E"];
 const DIFFICULTY = { easy: "Easy", medium: "Medium", hard: "Hard" } as const;
@@ -30,7 +31,7 @@ export const QuestionCard = memo(function QuestionCard({
   const myId = useRoom((s) => s.me.userId);
   const role = useRoom((s) => s.me.role);
   const answerSeconds = useRoom((s) => s.answerSeconds);
-  const short = useRoom((s) => s.pointsShort || "pts");
+  const short = SCORE_SHORT;
   const turnTeam = useRoom((s) => (s.round?.turnTeamId && !s.round.openToAll ? s.teams.find((t) => t.id === s.round?.turnTeamId) ?? null : null));
   const [picked, setPicked] = useState<{ roundId: string; option: number } | null>(null);
   const [hiddenFor, setHiddenFor] = useState<string | null>(null);

@@ -26,6 +26,43 @@ export interface QuizCard {
   maxContestants: number;
   host: { id: number; name: string; avatarUrl: string | null };
   sponsor: { name: string; logoUrl: string | null; url: string | null } | null;
+  /** Set when this quiz is an episode of a repeating show. */
+  series?: { showId: string; episode: number } | null;
+}
+
+export interface SeasonRow {
+  rank: number;
+  userId: number;
+  name: string;
+  avatarUrl: string | null;
+  points: number;
+  correct: number;
+  episodes: number;
+}
+
+/** A repeating show's page: its episodes, the season so far, and joining every upcoming episode. */
+export interface ShowPage {
+  id: string;
+  title: string;
+  description: string;
+  coverUrl: string | null;
+  kind: "standard" | "competition";
+  currency: Currency;
+  host: QuizCard["host"];
+  sponsor: QuizCard["sponsor"];
+  teams: Array<{ id: string; name: string; badge: string; colour: string; cap: number | null }>;
+  episodes: Array<QuizCard & { number: number; registeredByMe: boolean; fees: Record<Currency, { amount: number; card: boolean }> | null }>;
+  season: { episodesPlayed: number; people: SeasonRow[]; me: SeasonRow | null };
+  joinAll: { count: number; pricePoints: number; fees: Record<Currency, { amount: number }> | null };
+  pointsName?: string;
+  pointsShort?: string;
+  isHost: boolean;
+}
+
+export interface JoinAllResult {
+  registered: Array<{ id: string; number: number; startsAt: string }>;
+  skipped: Array<{ id: string; number: number; startsAt: string; reason: string }>;
+  charged: { amount: number; currency: Currency } | null;
 }
 
 export interface Registration {
@@ -93,6 +130,7 @@ export const contestantKeys = {
   page: (quizId: string, team: string | null) => [...contestantKeys.all, "page", quizId, team ?? ""] as const,
   mine: () => [...contestantKeys.all, "mine"] as const,
   contestants: (quizId: string) => [...contestantKeys.all, "contestants", quizId] as const,
+  show: (showId: string) => [...contestantKeys.all, "show", showId] as const,
 };
 
 export const contestantApi = {
@@ -103,6 +141,11 @@ export const contestantApi = {
   verify: (reference: string) => call<Registration | null>(apiClient.post(`${BASE}/registrations/verify`, { reference })),
   leave: (quizId: string) => call<Registration | null>(apiClient.delete(`${BASE}/classes/${id(quizId)}/registration`)),
   mine: () => call<{ items: MyQuiz[] }>(apiClient.get(`${BASE}/registrations/mine`)).then((d) => d.items),
+
+  /** A repeating show, and joining every upcoming episode at once (wallet or free only). */
+  show: (showId: string) => call<ShowPage>(apiClient.get(`${BASE}/public/shows/${id(showId)}`)),
+  registerAll: (showId: string, input: { currency?: Currency; teamId?: string }) =>
+    call<JoinAllResult>(apiClient.post(`${BASE}/shows/${id(showId)}/register-all`, input)),
 
   /** The host's list of who registered (names and teams only). */
   contestants: (quizId: string) =>

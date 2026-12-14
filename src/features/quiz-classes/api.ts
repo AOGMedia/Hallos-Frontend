@@ -128,6 +128,28 @@ export interface QuizClass extends Draft {
   registrations?: { confirmed: number };
   shareUrl?: string | null;
   teamLinks?: Array<{ teamId: string; name: string; url: string }>;
+  /** The show this quiz belongs to and its other episodes. */
+  series?: Series;
+}
+
+export type RepeatEvery = "day" | "week" | "fortnight" | "month";
+
+export interface SeriesEpisode {
+  id: string;
+  number: number;
+  status: ClassStatus;
+  startsAt: string | null;
+  questionCount: number;
+}
+
+export interface Series {
+  showId: string;
+  number: number;
+  isSeries: boolean;
+  /** True once another episode is approved: title, cover, teams and the rest can't change. */
+  sharedLocked: boolean;
+  episodesMax: number;
+  episodes: SeriesEpisode[];
 }
 
 export interface QuizSummary {
@@ -142,6 +164,9 @@ export interface QuizSummary {
   questionCount: number;
   rewardPoints: number;
   updatedAt: string;
+  /** Set when the quiz is an episode of a repeating show. */
+  showId?: string;
+  episode?: number;
 }
 
 export interface PoolItem {
@@ -229,6 +254,8 @@ export const quizApi = {
   fund: (id: string) => call<QuizClass>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/fund`, {})),
   cancel: (id: string, reason?: string) =>
     call<QuizClass>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/cancel`, { reason: reason || undefined })),
+  addEpisodes: (id: string, body: { every: RepeatEvery; count: number }) =>
+    call<{ created: string[]; series: Series }>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/episodes`, body)),
 
   pool: (params: Record<string, string | number>) =>
     call<{ items: PoolItem[]; pagination: { page: number; totalPages: number; total: number } }>(apiClient.get(`${BASE}/pool`, { params })),

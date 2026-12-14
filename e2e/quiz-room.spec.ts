@@ -33,7 +33,74 @@ test.describe("contestant", () => {
     const results = page.getByTestId("results");
     await expect(results).toBeVisible(POLL);
     await expect(results.getByTestId("my-result")).toContainText("1st");
-    await expect(results.getByTestId("my-result")).toContainText("10 HP");
+    // A score is in points, never in the money unit (HP here).
+    await expect(results.getByTestId("my-result")).toContainText("10 pts");
+    await expect(results.getByTestId("my-result")).not.toContainText("HP");
+  });
+
+  test("the results show the prize once it's paid", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.push();
+    room.pick();
+    room.state.leaderboard.people = [{ rank: 1, userId: 7, name: "Ada Player", avatarUrl: null, teamId: null, answered: 1, correct: 1, points: 10 }];
+    room.state.leaderboard.me = room.state.leaderboard.people[0];
+    room.prizes = { status: "pending", winners: [], mine: null };
+    room.end();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+
+    const results = page.getByTestId("results");
+    await expect(results.getByText("Working out the prizes…")).toBeVisible(POLL);
+
+    const won = { userId: 7, amount: 7000, points: 5, currency: "NGN" };
+    room.prizes = { status: "paid", currency: "NGN", winners: [won], mine: won };
+    const prize = results.getByTestId("my-prize");
+    await expect(prize).toContainText("₦7,000.00", POLL);
+    await expect(prize).toContainText("5 HP");
+    await expect(prize.getByRole("link", { name: "Open wallet" })).toHaveAttribute("href", "/dashboard/wallet");
+    await expect(results.getByLabel("Podium").getByTestId("prize-chip")).toHaveText("+5 HP");
+  });
+
+  test("a contestant shares a picture of their finish", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.push();
+    room.pick();
+    room.state.leaderboard.people = [
+      { rank: 1, userId: 7, name: "Ada Player", avatarUrl: null, teamId: null, answered: 2, correct: 2, points: 20 },
+      { rank: 2, userId: 8, name: "Tunde Bello", avatarUrl: null, teamId: null, answered: 1, correct: 1, points: 10 },
+    ];
+    room.state.leaderboard.me = room.state.leaderboard.people[0];
+    const won = { userId: 7, amount: 7000, points: 5, currency: "NGN" };
+    room.prizes = { status: "paid", currency: "NGN", winners: [won], mine: won };
+    room.end();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+
+    await page.getByTestId("results").getByRole("button", { name: "Share" }).click();
+    const sheet = page.getByRole("dialog", { name: "Share your finish" });
+    const card = sheet.getByTestId("share-card");
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("alt", /^I finished 1st in /);
+    // A full-size 4:5 picture, ready for WhatsApp status and Instagram.
+    expect(await card.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1080, 1350]);
+
+    const download = page.waitForEvent("download");
+    await sheet.getByRole("button", { name: "Save image" }).click();
+    expect((await download).suggestedFilename()).toBe("hallos-quiz-result.png");
+    await sheet.getByRole("button", { name: "Copy link" }).click();
+    await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("results from a server without prizes still show", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.end();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await expect(page.getByTestId("results")).toBeVisible(POLL);
+    await expect(page.getByTestId("my-prize")).toHaveCount(0);
+    await expect(page.getByText("Working out the prizes…")).toHaveCount(0);
   });
 
   test("waits in the lobby until the host goes live", async ({ page, api }) => {
@@ -119,6 +186,32 @@ test.describe("host", () => {
     await expect(page.getByTestId("results")).toBeVisible(POLL);
     await expect(page.getByText("No scores this time")).toBeVisible();
     expect(room.calls.map((c) => c.action)).toEqual(expect.arrayContaining(["go-live", "push", "skip", "end"]));
+  });
+
+  test("the host sees where their money went", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live", isHost: true });
+    const room = api.addRoom(quiz.id, { role: "host" });
+    room.prizes = {
+      status: "paid",
+      currency: "NGN",
+      winners: [{ userId: 21, amount: 7000, points: 5, currency: "NGN" }],
+      mine: null,
+      host: [
+        { kind: "leftover", position: null, points: 0, amount: 2800, fee: 0, currency: "NGN" },
+        { kind: "fees", position: null, points: 0, amount: 22400, fee: 5600, currency: "NGN" },
+      ],
+      summary: { currency: "NGN", held: 9800, prizes: 7000, returned: 2800, winners: 1, entryFees: { NGN: { host: 22400, hallos: 5600, payments: 4 } } },
+    };
+    room.end();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    const payout = page.getByTestId("host-payout");
+    await expect(payout).toBeVisible(POLL);
+    await expect(payout).toContainText("Prizes to 1 winner");
+    await expect(payout).toContainText("₦7,000.00");
+    await expect(payout).toContainText("Unused rewards back to you");
+    await expect(payout).toContainText("+₦2,800.00");
+    await expect(payout).toContainText("Your share of the entry fees");
+    await expect(payout).toContainText("+₦22,400.00");
   });
 });
 
