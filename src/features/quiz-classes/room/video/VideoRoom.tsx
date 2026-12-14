@@ -1,7 +1,7 @@
 "use client";
 
 import "@stream-io/video-react-sdk/dist/css/styles.css";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ParticipantView,
   ParticipantsAudio,
@@ -25,6 +25,9 @@ import { useRoomSync } from "../engine";
 import { useRoom, useRoomStore, type RoomSignal } from "../store";
 import { RoomShell } from "../RoomShell";
 import { QuizChat } from "./QuizChat";
+import { WatchingButton } from "../components/Watching";
+import { pushFeed, uniquePeople } from "../feed";
+import { playJoin } from "../sounds";
 import { Stage } from "./Stage";
 
 const isTouch = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -332,16 +335,41 @@ function RoundButton({ label, onClick, pressed, children }: { label: string; onC
   );
 }
 
+/**
+ * The eye in the top bar, fed by the call: each person once (two tabs or a
+ * reconnect count once), only people really connected. New arrivals show as
+ * "joined" in the chat, and the host hears a soft blip (at most every 2s).
+ */
 const ViewerCount = memo(function ViewerCount() {
-  const { useParticipantCount } = useCallStateHooks();
-  const count = useParticipantCount();
-  if (!count) return null;
-  return (
-    <span className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-black/45 px-3 text-sm font-semibold text-white backdrop-blur" aria-label={`${count} in the room`}>
-      <Eye className="h-4 w-4" aria-hidden />
-      {count}
-    </span>
-  );
+  const { useParticipants } = useCallStateHooks();
+  const participants = useParticipants();
+  const myId = useRoom((s) => s.me.userId);
+  const runner = useRoom((s) => s.me.role === "host" || s.me.role === "cohost");
+  const ids = participants.map((p) => `${p.userId}:${p.name ?? ""}:${p.image ?? ""}`).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed only when who is here changes, not on every speaking/track update
+  const people = useMemo(() => uniquePeople(participants), [ids]);
+  const seen = useRef<Set<number> | null>(null);
+  const lastBlip = useRef(0);
+
+  useEffect(() => {
+    // The first list is who was already here: not "joined".
+    if (!seen.current) {
+      seen.current = new Set(people.map((p) => p.userId));
+      return;
+    }
+    for (const p of people) {
+      if (seen.current.has(p.userId)) continue;
+      seen.current.add(p.userId);
+      if (p.userId === myId) continue;
+      pushFeed({ kind: "join", userId: p.userId, name: p.name });
+      if (runner && Date.now() - lastBlip.current > 2000) {
+        lastBlip.current = Date.now();
+        playJoin();
+      }
+    }
+  }, [people, myId, runner]);
+
+  return <WatchingButton people={people} />;
 });
 
 /** In the lobby: your own camera, so you know you look right before it starts. */

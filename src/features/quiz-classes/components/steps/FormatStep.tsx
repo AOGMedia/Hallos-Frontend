@@ -5,6 +5,7 @@ import type { Team } from "../../api";
 import { fromLocalInput, initials, TEAM_COLOURS, toLocalInput } from "../../lib/draft";
 import { Field, Segmented, Stepper, TextInput, Toggle, surface } from "../ui";
 import type { StepProps } from "./types";
+import { MpHelpButton, PriceInMoney } from "../MpGuide";
 
 const COLOUR_NAMES = ["Purple", "Blue", "Green", "Red", "Amber", "Sky", "Pink", "Violet"];
 
@@ -20,7 +21,8 @@ export function FormatStep({ draft, change, config, errors, quiz }: StepProps) {
     change({ teams: [...draft.teams, { name: "", badge: "", colour, cap: null }] });
   };
 
-  const minStart = toLocalInput(new Date(Date.now() + limits.noticeHours * 3600_000).toISOString());
+  // An approved quiz can move to 1 hour from now (the server's rule); a new one needs the review notice.
+  const minStart = toLocalInput(new Date(Date.now() + (approved ? 1 : limits.noticeHours) * 3600_000).toISOString());
 
   return (
     <div className="space-y-6">
@@ -40,7 +42,7 @@ export function FormatStep({ draft, change, config, errors, quiz }: StepProps) {
           label="Starts"
           htmlFor="qc-start"
           error={errors.startsAt}
-          hint={approved ? "You can move the time without a new review." : `At least ${limits.noticeHours} hours from now, so there’s time to review it.`}
+          hint={approved ? "You can move the time without a new review, to as soon as 1 hour from now." : `At least ${limits.noticeHours} hours from now, so there’s time to review it.`}
         >
           <TextInput
             id="qc-start"
@@ -86,13 +88,15 @@ export function FormatStep({ draft, change, config, errors, quiz }: StepProps) {
               onChange={(pricePoints) => change({ pricePoints })}
             />
             {errors.pricePoints ? <p className="text-[13px] text-[#ff7a80]">{errors.pricePoints}</p> : null}
+            <PriceInMoney config={config} points={draft.pricePoints} currency={draft.currency} />
           </>
         ) : null}
+        <MpHelpButton config={config} currency={draft.currency} />
       </section>
 
       <section className={`${surface} space-y-2 p-5`}>
         <h3 className="text-[15px] font-semibold text-white">Scoring</h3>
-        <p className="text-[13px] text-white/50">Points a contestant earns for a right answer.</p>
+        <p className="text-[13px] text-white/50">Points a contestant earns for a right answer. These are game pts for the leaderboard, not {config.pointsShort}.</p>
         <div className="divide-y divide-white/[0.06]">
           {(["easy", "medium", "hard"] as const).map((level) => (
             <Stepper

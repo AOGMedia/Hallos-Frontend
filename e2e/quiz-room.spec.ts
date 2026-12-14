@@ -93,6 +93,37 @@ test.describe("contestant", () => {
     await expect(sheet).toHaveCount(0);
   });
 
+  test("a delayed payout says so instead of spinning forever", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.push();
+    room.pick();
+    room.state.leaderboard.people = [{ rank: 1, userId: 7, name: "Ada Player", avatarUrl: null, teamId: null, answered: 1, correct: 1, points: 10 }];
+    room.state.leaderboard.me = room.state.leaderboard.people[0];
+    room.prizes = { status: "pending", delayed: true, winners: [], mine: null } as never;
+    room.end();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+
+    const results = page.getByTestId("results");
+    await expect(results.getByTestId("prizes-delayed")).toContainText("taking longer than usual", POLL);
+    await expect(results.getByText("Working out the prizes…")).toHaveCount(0);
+    // One player: the podium shows one place, not empty blocks.
+    await expect(results.getByLabel("Podium").getByText("You", { exact: true })).toBeVisible();
+  });
+
+  test("the leaderboard opens big", async ({ page, api }) => {
+    test.skip(isPhone(page), "phones already open it as a sheet");
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.push();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await page.getByTestId("board-expand").click();
+    const big = page.getByTestId("big-board");
+    await expect(big).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(big).toHaveCount(0);
+  });
+
   test("results from a server without prizes still show", async ({ page, api }) => {
     const quiz = api.addPublic({ status: "live" });
     const room = api.addRoom(quiz.id);

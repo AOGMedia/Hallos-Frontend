@@ -184,6 +184,8 @@ export interface PrizeWinner {
  */
 export interface Prizes {
   status: "none" | "pending" | "paid";
+  /** The payout failed and the server is retrying it. Older servers don't send it. */
+  delayed?: boolean;
   currency?: Currency;
   winners: PrizeWinner[];
   mine: PrizeWinner | null;

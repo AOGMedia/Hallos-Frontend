@@ -1,13 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, HelpCircle, Loader2, Plus, Trophy } from "lucide-react";
-import { resolveAvatarUrl } from "@/components/ui/Avatar";
-import { quizApi, quizKeys, type QuizConfig, type QuizSummary } from "../api";
-import { formatMoney, formatWhen, pointsToMoney, STATUS_TEXT } from "../lib/draft";
+import { Loader2, Plus } from "lucide-react";
+import { quizApi, quizKeys, type ClassStatus, type QuizConfig, type QuizSummary } from "../api";
 import { EmptyScene, type SceneKind } from "./EmptyScene";
-import { Pill, surface } from "./ui";
+import { HostQuizCard } from "./HostQuizCard";
+import { surface } from "./ui";
 
 const STUDIO = "/quiz-classes/studio";
 
@@ -17,7 +17,7 @@ export function MyQuizClasses() {
   const mine = useQuery({ queryKey: quizKeys.mine(), queryFn: quizApi.mine, enabled: Boolean(config.data?.canHost) });
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-4 text-white sm:px-6">
+    <div className="mx-auto w-full max-w-3xl px-4 pb-24 pt-4 text-white sm:px-6 lg:max-w-5xl">
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Quiz classes</h1>
@@ -65,59 +65,72 @@ export function MyQuizClasses() {
           />
         </div>
       ) : (
-        <ul className="space-y-3" aria-label="Your quiz classes">
-          {mine.data!.map((item) => (
-            <li key={item.id}>
-              <Row item={item} config={config.data} />
-            </li>
-          ))}
-        </ul>
+        <QuizGrid items={mine.data!} config={config.data} />
       )}
     </div>
   );
 }
 
-function Row({ item, config }: { item: QuizSummary; config: QuizConfig }) {
-  const status = STATUS_TEXT[item.status];
-  const cover = resolveAvatarUrl(item.coverUrl);
-  const reward = item.rewardPoints > 0 ? formatMoney(pointsToMoney(item.rewardPoints, item.currency, config), item.currency) : null;
+const GROUPS: Array<{ key: "all" | "act" | "upcoming" | "past" | "archived"; label: string; statuses?: ClassStatus[] }> = [
+  { key: "all", label: "All" },
+  { key: "act", label: "Needs you", statuses: ["draft", "changes_requested", "awaiting_funds"] },
+  { key: "upcoming", label: "Upcoming", statuses: ["in_review", "open", "live"] },
+  { key: "past", label: "Past", statuses: ["ended", "rejected", "cancelled"] },
+  { key: "archived", label: "Archived" },
+];
+
+function QuizGrid({ items, config }: { items: QuizSummary[]; config: QuizConfig }) {
+  const [group, setGroup] = useState<(typeof GROUPS)[number]["key"]>("all");
+  const inGroup = (key: (typeof GROUPS)[number]["key"]) => {
+    // Archived quizzes only show under Archived.
+    if (key === "archived") return items.filter((i) => i.archivedAt);
+    const active = items.filter((i) => !i.archivedAt);
+    const statuses = GROUPS.find((g) => g.key === key)?.statuses;
+    return statuses ? active.filter((i) => statuses.includes(i.status)) : active;
+  };
+  const shown = inGroup(group);
   return (
-    <Link
-      href={`${STUDIO}/${item.id}`}
-      data-testid="quiz-class-row"
-      className={`${surface} flex touch-manipulation items-center gap-4 p-3 pr-4 transition hover:border-white/15 active:scale-[0.995] motion-reduce:transform-none`}
-    >
-      <span className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0f1422] sm:h-[72px] sm:w-28">
-        {cover ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={cover} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
-        ) : (
-          <Trophy className="h-6 w-6 text-white/30" aria-hidden />
-        )}
-      </span>
-      <span className="min-w-0 flex-1 space-y-1.5">
-        <span className="flex items-center gap-2">
-          <Pill tone={status.tone}>{status.label}</Pill>
-          {item.episode ? (
-            <span data-testid="episode-chip" className="text-xs font-medium text-white/60">
-              Episode {item.episode}
-            </span>
-          ) : null}
-          {item.kind === "competition" ? <span className="text-xs text-white/45">Competition</span> : null}
-        </span>
-        <span className="block truncate text-[15px] font-semibold text-white">{item.title || "Untitled quiz class"}</span>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/50">
-          <span className="flex items-center gap-1">
-            <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {formatWhen(item.startsAt)}
-          </span>
-          <span className="flex items-center gap-1">
-            <HelpCircle className="h-3.5 w-3.5" aria-hidden /> {item.questionCount} questions
-          </span>
-          {reward ? <span>{reward} rewards</span> : null}
-        </span>
-      </span>
-      <ChevronRight className="h-5 w-5 shrink-0 text-white/30" aria-hidden />
-    </Link>
+    <div className="space-y-4">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Show">
+        {GROUPS.filter((g) => g.key !== "archived" || items.some((i) => i.archivedAt)).map((g) => {
+          const count = inGroup(g.key).length;
+          const on = group === g.key;
+          return (
+            <button
+              key={g.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setGroup(g.key)}
+              className={`flex min-h-10 shrink-0 touch-manipulation items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${
+                on ? "bg-white text-[#0d1220]" : "bg-white/[0.06] text-white/75 hover:bg-white/10"
+              }`}
+            >
+              {g.label}
+              <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-[#0d1220]/10" : "bg-white/10"}`}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {shown.length ? (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Your quiz classes">
+          {shown.map((item) => (
+            <li key={item.id}>
+              <HostQuizCard item={item} config={config} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className={surface}>
+          <EmptyScene
+            heading="h2"
+            kind="no-quizzes"
+            title={group === "act" ? "Nothing needs you right now" : group === "past" ? "No past quizzes yet" : group === "archived" ? "Nothing archived" : "Nothing coming up yet"}
+            text={group === "act" ? "Drafts, changes we ask for and rewards to pay show up here." : "Your quizzes show up here once they’re sent for review."}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

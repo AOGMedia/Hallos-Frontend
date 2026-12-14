@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Loader2, Wallet } from "lucide-react";
+import { ArrowUpRight, Clock, Loader2, Wallet } from "lucide-react";
 import { formatMoney, formatPoints } from "../../lib/draft";
 import type { PrizeWinner, Prizes } from "../api";
 
@@ -22,8 +22,18 @@ export function PrizeChip({ winner, short }: { winner?: PrizeWinner; short: stri
 }
 
 /** Inside "Your finish": your prize, or that it's being paid. */
-export function MyPrize({ prizes, short }: { prizes?: Prizes; short: string }) {
+export function MyPrize({ prizes, short, gaveUp = false }: { prizes?: Prizes; short: string; gaveUp?: boolean }) {
   if (!prizes || prizes.status === "none") return null;
+  if (prizes.status === "pending" && (prizes.delayed || gaveUp)) {
+    return (
+      <p className="mt-4 flex items-start gap-2 rounded-2xl bg-white/15 px-4 py-3 text-left text-sm font-medium" role="status" data-testid="prizes-delayed">
+        <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        {prizes.delayed
+          ? "The prizes are taking longer than usual. We’re retrying on our side, and winners get an email once it’s paid."
+          : "The prizes are on their way. Check your wallet in a few minutes."}
+      </p>
+    );
+  }
   if (prizes.status === "pending") {
     return (
       <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold" role="status">
@@ -51,15 +61,23 @@ export function MyPrize({ prizes, short }: { prizes?: Prizes; short: string }) {
 const HOST_LINE = { leftover: "Unused rewards back to you", fees: "Your share of the entry fees" } as const;
 
 /** The host's own payout: prizes paid, rewards back, entry fees. */
-export function HostPayout({ prizes }: { prizes?: Prizes }) {
+export function HostPayout({ prizes, gaveUp = false }: { prizes?: Prizes; gaveUp?: boolean }) {
   if (!prizes?.host || prizes.status === "none") return null;
   const summary = prizes.summary;
+  const slow = prizes.status === "pending" && (prizes.delayed || gaveUp);
   return (
     <section className="rounded-[28px] border border-white/10 bg-white/[0.04] p-5" aria-labelledby="host-payout" data-testid="host-payout">
       <h2 id="host-payout" className="flex items-center gap-2 text-sm font-semibold text-white/80">
         <Wallet className="h-4 w-4 text-primary" aria-hidden /> Your payout
       </h2>
-      {prizes.status === "pending" || !summary ? (
+      {slow ? (
+        <p className="mt-3 flex items-start gap-2 text-sm text-[#ffc85c]" role="status">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          {prizes.delayed
+            ? "The payout is delayed. We’re retrying automatically and our team has been told. Nothing is lost."
+            : "Paying out. It can take a few minutes; check your wallet shortly."}
+        </p>
+      ) : prizes.status === "pending" || !summary ? (
         <p className="mt-3 inline-flex items-center gap-2 text-sm text-white/70" role="status">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Paying out now…
         </p>

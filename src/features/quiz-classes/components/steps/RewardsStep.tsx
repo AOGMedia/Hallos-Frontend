@@ -2,6 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { formatMoney, formatPoints, ordinal, pointsToMoney, rewardPoints } from "../../lib/draft";
+import { MpCard } from "../MpGuide";
 import { Field, Segmented, Stepper, surface } from "../ui";
 import type { StepProps } from "./types";
 
@@ -22,6 +23,8 @@ export function RewardsStep({ draft, change, config, errors, quiz }: StepProps) 
 
   return (
     <div className="space-y-6">
+      <MpCard config={config} currency={draft.currency} />
+
       <section className={`${surface} space-y-4 p-5`}>
         <Field label="You pay rewards in" hint={`Rewards are counted in ${config.pointsName}. We hold the cost from your wallet once the quiz is approved.`}>
           <Segmented

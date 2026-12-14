@@ -86,7 +86,11 @@ function Editor({ config, initial }: { config: QuizConfig; initial: QuizClass | 
   const inFlight = useRef<Promise<QuizClass | null> | null>(null);
   const again = useRef(false);
 
-  const problems = useMemo(() => problemsOf(draft, config.limits), [draft, config.limits]);
+  // An approved quiz can move to 1 hour from now without a new review (the server's rule).
+  const problems = useMemo(
+    () => problemsOf(draft, approved ? { ...config.limits, noticeHours: 1 } : config.limits),
+    [draft, config.limits, approved]
+  );
   const errors = useMemo(() => {
     const out: Record<string, string> = {};
     problems.forEach((p) => {

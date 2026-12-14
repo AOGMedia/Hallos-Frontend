@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Gift, Share2, Square, Trophy } from "lucide-react";
+import { Gift, Maximize2, Share2, Square, Trophy, X } from "lucide-react";
 import { Sheet } from "@/features/live/getstream/components/Sheet";
 import { tap } from "../lib/haptics";
 import { SceneArt } from "../components/EmptyScene";
@@ -11,6 +11,7 @@ import { useAction, useHeartbeat, useToasts } from "./engine";
 import { isRunner } from "./model";
 import { useRoom, useRoomStore } from "./store";
 import { Celebration } from "./components/Celebration";
+import { RoomCues } from "./components/RoomCues";
 import { GiftSheet, QuizGiftOverlay } from "./components/Gifts";
 import { Leaderboard } from "./components/Leaderboard";
 import { Lobby } from "./components/Lobby";
@@ -67,6 +68,7 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
   const { toasts, show } = useToasts();
   const [giftsOpen, setGiftsOpen] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [boardBig, setBoardBig] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
   useHeartbeat(id, runner && (status === "live" || status === "open"));
@@ -201,6 +203,7 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
         <div className="absolute inset-0">{stage ?? <NoVideoStage />}</div>
         {overlays}
         <Celebration />
+        <RoomCues />
 
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2">
           <TopBar onLeave={leave} viewers={viewers} />
@@ -242,9 +245,23 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
             aria-labelledby="room-board"
             className={`flex min-h-0 flex-col rounded-[28px] border border-white/[0.07] bg-[#121726] p-4 ${runner ? "max-h-[38%] shrink-0" : "flex-1"}`}
           >
-            <h2 id="room-board" className="mb-3 flex items-center gap-2 text-[17px] font-semibold text-white">
-              <Trophy className="h-4 w-4 text-[#ffb020]" aria-hidden /> Leaderboard
-            </h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 id="room-board" className="flex items-center gap-2 text-[17px] font-semibold text-white">
+                <Trophy className="h-4 w-4 text-[#ffb020]" aria-hidden /> Leaderboard
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  tap();
+                  setBoardBig(true);
+                }}
+                aria-label="Expand the leaderboard"
+                data-testid="board-expand"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/75 transition hover:bg-white/[0.12] hover:text-white"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
             <div className="min-h-0 flex-1">
               <Leaderboard id={id} compact={runner} />
             </div>
@@ -253,10 +270,50 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
       ) : null}
 
       <GiftSheet id={id} open={giftsOpen} onClose={() => setGiftsOpen(false)} hostName={hostName} />
-      <Sheet open={boardOpen} onClose={() => setBoardOpen(false)} title="Leaderboard" icon={<Trophy className="h-4 w-4 text-[#ffb020]" aria-hidden />} mobileHeight="max-h-[80dvh]">
+      <Sheet open={boardOpen} onClose={() => setBoardOpen(false)} title="Leaderboard" icon={<Trophy className="h-4 w-4 text-[#ffb020]" aria-hidden />} mobileHeight="max-h-[92dvh]">
         <div className="px-3 pb-[max(env(safe-area-inset-bottom),16px)]">{boardOpen ? <Leaderboard id={id} /> : null}</div>
       </Sheet>
+      {boardBig ? <BigBoard id={id} onClose={() => setBoardBig(false)} /> : null}
       {endDialog}
+    </div>
+  );
+}
+
+/** The leaderboard at full size, over the room (desktop). Escape or the backdrop closes it. */
+function BigBoard({ id, onClose }: { id: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6" onClick={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="big-board"
+        data-testid="big-board"
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-[88dvh] w-full max-w-4xl flex-col rounded-[28px] border border-white/[0.08] bg-[#0b1020] p-5 shadow-2xl animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none"
+      >
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 id="big-board" className="flex items-center gap-2 text-xl font-bold text-white">
+            <Trophy className="h-5 w-5 text-[#ffb020]" aria-hidden /> Leaderboard
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            autoFocus
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[0.06] text-white/80 hover:bg-white/[0.12]"
+          >
+            <X className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">
+          <Leaderboard id={id} />
+        </div>
+      </section>
     </div>
   );
 }

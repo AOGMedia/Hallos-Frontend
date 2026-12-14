@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Archive, ArchiveRestore, RotateCcw } from "lucide-react";
 import { quizApi, QuizApiError, type QuizClass } from "../api";
 import { formatMoney, formatWhen, STATUS_TEXT } from "../lib/draft";
 import { success } from "../lib/haptics";
 import { Field, Pill, PrimaryButton, SecondaryButton, Sheet, TextArea, surface } from "./ui";
 
 const CANCELLABLE = ["in_review", "changes_requested", "awaiting_funds", "open"];
+/** Finished: it can be run again as a new quiz, or archived. */
+const FINISHED: QuizClass["status"][] = ["ended", "cancelled", "rejected"];
 
 /**
  * Where the quiz stands and what the host can do about it: withdraw from
@@ -15,20 +19,21 @@ const CANCELLABLE = ["in_review", "changes_requested", "awaiting_funds", "open"]
  * when the quiz can't be edited).
  */
 export function StatusPanel({ quiz, onUpdated }: { quiz: QuizClass; onUpdated: (quiz: QuizClass) => void }) {
-  const [busy, setBusy] = useState<null | "withdraw" | "fund" | "cancel">(null);
+  const router = useRouter();
+  const [busy, setBusy] = useState<null | "withdraw" | "fund" | "cancel" | "again" | "archive">(null);
   const [error, setError] = useState<string | null>(null);
   const [shortfall, setShortfall] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const status = STATUS_TEXT[quiz.status];
 
-  const act = async (kind: "withdraw" | "fund" | "cancel", run: () => Promise<QuizClass>) => {
+  const act = async (kind: "withdraw" | "fund" | "cancel" | "archive", run: () => Promise<QuizClass>) => {
     setBusy(kind);
     setError(null);
     setShortfall(null);
     try {
       const next = await run();
-      if (kind !== "withdraw") success();
+      if (kind !== "withdraw" && kind !== "archive") success();
       setCancelling(false);
       onUpdated(next);
     } catch (e) {
@@ -69,7 +74,7 @@ export function StatusPanel({ quiz, onUpdated }: { quiz: QuizClass; onUpdated: (
       case "live":
         return { title: "Live now", text: "Your quiz class is running." };
       case "ended":
-        return { title: "Ended", text: "This quiz class has finished." };
+        return { title: "Ended", text: "This quiz class has finished. Run it again as a new quiz with the same questions and rewards, or archive it to tidy your list." };
       default:
         return null;
     }
@@ -113,6 +118,36 @@ export function StatusPanel({ quiz, onUpdated }: { quiz: QuizClass; onUpdated: (
           <SecondaryButton className="w-full" disabled={busy !== null} onClick={() => act("withdraw", () => quizApi.withdraw(quiz.id))}>
             {busy === "withdraw" ? "Taking it back…" : "Take back to edit"}
           </SecondaryButton>
+        ) : null}
+        {FINISHED.includes(quiz.status) ? (
+          <>
+            <PrimaryButton
+              busy={busy === "again"}
+              disabled={busy !== null}
+              onClick={async () => {
+                setBusy("again");
+                setError(null);
+                try {
+                  const copy = await quizApi.runAgain(quiz.id);
+                  success();
+                  router.push(`/quiz-classes/studio/${copy.id}`);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+                  setBusy(null);
+                }
+              }}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden /> Run it again
+            </PrimaryButton>
+            <SecondaryButton
+              className="w-full"
+              disabled={busy !== null}
+              onClick={() => act("archive", () => quizApi.archive(quiz.id, !quiz.archivedAt))}
+            >
+              {quiz.archivedAt ? <ArchiveRestore className="h-4 w-4" aria-hidden /> : <Archive className="h-4 w-4" aria-hidden />}
+              {quiz.archivedAt ? "Move out of archive" : "Archive"}
+            </SecondaryButton>
+          </>
         ) : null}
         {CANCELLABLE.includes(quiz.status) ? (
           <SecondaryButton className="w-full text-[#ff7a80]" disabled={busy !== null} onClick={() => setCancelling(true)}>
