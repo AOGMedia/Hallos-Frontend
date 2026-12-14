@@ -2,13 +2,15 @@
 
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useCall } from "@stream-io/video-react-sdk";
-import { Clock, MessageCircle, Send, ShieldCheck, UserX, VolumeX, Volume2 } from "lucide-react";
+import { Clock, ShieldCheck, UserX, VolumeX, Volume2 } from "lucide-react";
 import { Sheet } from "@/features/live/getstream/components/Sheet";
 import { newEventId } from "@/features/live/getstream/lib/events";
 import { tap } from "../../lib/haptics";
 import { roomApi } from "../api";
 import { isRunner } from "../model";
 import { useRoom } from "../store";
+import { feedItems, onFeed } from "../feed";
+import { ChatView, type ChatEntry, type ChatMessage } from "../components/ChatView";
 
 /** Quiz chat rides on the call as its own event kind (not the class chat's). */
 export const QUIZ_CHAT_EVENT = "hallos.quizchat";
@@ -16,14 +18,7 @@ const MAX_LENGTH = 300;
 const MAX_MESSAGES = 150;
 const SLOW_STEPS = [0, 5, 10, 30, 60];
 
-interface Message {
-  id: string;
-  userId: number;
-  name: string;
-  text: string;
-  mine: boolean;
-  failed?: boolean;
-}
+type Message = ChatMessage;
 
 /**
  * Chat for the quiz. Who may talk (muted people, slow mode) comes from the
@@ -40,17 +35,28 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
   const mutedIds = useRoom((s) => (s.chat.mutedUserIds ?? []).join(","));
   const cohostIds = useRoom((s) => s.cohosts.map((c) => c.userId).join(","));
   const hostId = useRoom((s) => s.host.id);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatEntry[]>([]);
   const [text, setText] = useState("");
   const [waitUntil, setWaitUntil] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [menu, setMenu] = useState<Message | null>(null);
   const [slowOpen, setSlowOpen] = useState(false);
-  const listRef = useRef<HTMLOListElement>(null);
   const blocked = useRef(new Set<number>());
   blocked.current = new Set(mutedIds.split(",").filter(Boolean).map(Number));
 
-  const append = useCallback((m: Message) => setMessages((list) => [...list.slice(-(MAX_MESSAGES - 1)), m]), []);
+  const append = useCallback((m: ChatEntry) => setMessages((list) => [...list.slice(-(MAX_MESSAGES - 1)), m]), []);
+
+  // The room's moments (joins, hands, right answers) appear between messages.
+  useEffect(() => {
+    const seen = new Set(feedItems().map((i) => i.id));
+    return onFeed(() => {
+      for (const item of feedItems()) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        append(item);
+      }
+    });
+  }, [append]);
 
   useEffect(() => {
     if (!call) return;
@@ -61,6 +67,7 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
       if (!Number.isFinite(userId) || userId === myId || blocked.current.has(userId)) return;
       append({
         id: payload.id,
+        kind: "message",
         userId,
         name: (event.user as { name?: string } | undefined)?.name || "Guest",
         text: String(payload.text).slice(0, MAX_LENGTH),
@@ -72,13 +79,8 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
   // Someone just got muted or removed: their messages go too.
   useEffect(() => {
     const ids = blocked.current;
-    if (ids.size) setMessages((list) => list.filter((m) => m.mine || !ids.has(m.userId)));
+    if (ids.size) setMessages((list) => list.filter((m) => m.kind !== "message" || m.mine || !ids.has(m.userId)));
   }, [mutedIds]);
-
-  useEffect(() => {
-    const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
 
   // Slow mode countdown on the send button.
   useEffect(() => {
@@ -92,13 +94,12 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
 
   const wait = Math.max(0, Math.ceil((waitUntil - now) / 1000));
 
-  const send = async (e: FormEvent) => {
-    e.preventDefault();
-    const body = text.trim().slice(0, MAX_LENGTH);
+  const sendText = async (raw: string, fromInput: boolean) => {
+    const body = raw.trim().slice(0, MAX_LENGTH);
     if (!body || !call || muted || wait > 0) return;
-    const message = { id: newEventId(), userId: myId, name: "You", text: body, mine: true };
+    const message: Message = { id: newEventId(), kind: "message", userId: myId, name: "You", text: body, mine: true };
     append(message);
-    setText("");
+    if (fromInput) setText("");
     if (slow && !runner) {
       setWaitUntil(Date.now() + slow * 1000);
       setNow(Date.now());
@@ -106,8 +107,12 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
     try {
       await call.sendCustomEvent({ kind: QUIZ_CHAT_EVENT, id: message.id, text: body });
     } catch {
-      setMessages((list) => list.map((m) => (m.id === message.id ? { ...m, failed: true } : m)));
+      setMessages((list) => list.map((m) => (m.id === message.id && m.kind === "message" ? { ...m, failed: true } : m)));
     }
+  };
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    void sendText(text, true);
   };
 
   const moderate = async (action: "mute_chat" | "unmute_chat" | "remove", userId: number) => {
@@ -135,77 +140,27 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
     }
   };
 
-  const overlay = variant === "overlay";
   const menuMuted = menu ? blocked.current.has(menu.userId) : false;
   const menuCohost = menu ? cohostIds.split(",").includes(String(menu.userId)) : false;
 
   return (
-    <section aria-label="Chat" data-testid="quiz-chat" className={overlay ? "flex max-h-[22dvh] flex-col" : "flex h-full flex-col bg-[#0f1422]"}>
-      {!overlay ? (
-        <header className="flex items-center justify-between gap-2 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-            <MessageCircle className="h-4 w-4 text-primary" aria-hidden /> Chat
-          </h2>
-          {slow ? (
-            <span className="flex items-center gap-1 text-xs text-white/55">
-              <Clock className="h-3.5 w-3.5" aria-hidden /> Slow mode {slow}s
-            </span>
-          ) : null}
-        </header>
-      ) : null}
-
-      <ol
-        ref={listRef}
-        className={`min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 ${
-          overlay ? "[mask-image:linear-gradient(to_bottom,transparent,black_28%)] pt-6" : "pb-2"
-        }`}
-      >
-        {messages.length === 0 && !overlay ? (
-          <li className="px-2 py-8 text-center text-sm text-white/45">Say hi. Chat is for everyone in the room.</li>
-        ) : null}
-        {messages.map((m) => {
-          const canModerate = runner && !m.mine && m.userId !== hostId;
-          const line = (
-            <>
-              <span className="mr-1.5 font-semibold text-white/90">{m.name}</span>
-              <span className="break-words text-white/85">{m.text}</span>
-              {m.failed ? <span className="ml-1.5 text-xs text-[#ff7a80]">Not sent</span> : null}
-            </>
-          );
-          return (
-            <li key={m.id} className="text-[14px] leading-snug">
-              {canModerate ? (
-                <button
-                  type="button"
-                  onClick={() => setMenu(m)}
-                  className={`w-fit max-w-full rounded-2xl px-3 py-1.5 text-left ${overlay ? "bg-black/40" : "hover:bg-white/[0.05]"}`}
-                >
-                  {line}
-                </button>
-              ) : (
-                <div className={`w-fit max-w-full rounded-2xl px-3 py-1.5 ${overlay ? "bg-black/40" : ""}`}>{line}</div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
-      <form onSubmit={(e) => void send(e)} className="flex items-center gap-2 px-3 pb-2 pt-1.5">
-        <label className="sr-only" htmlFor={`quiz-chat-${variant}`}>
-          Message
-        </label>
-        <input
-          id={`quiz-chat-${variant}`}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={MAX_LENGTH}
-          disabled={muted}
-          enterKeyHint="send"
-          autoComplete="off"
-          placeholder={muted ? "The host turned off your chat" : "Say something…"}
-          className="min-h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-black/45 px-4 text-[15px] text-white placeholder:text-white/45 focus:border-primary focus:outline-none disabled:opacity-60"
-        />
-        {runner ? (
+    <ChatView
+      variant={variant}
+      entries={messages}
+      hostId={hostId}
+      cohostIds={cohostIds.split(",").filter(Boolean).map(Number)}
+      slow={slow}
+      onPick={setMenu}
+      canModerate={(m) => runner && !m.mine && m.userId !== hostId}
+      text={text}
+      onText={setText}
+      onSend={send}
+      onQuick={(q) => void sendText(q, false)}
+      muted={muted}
+      wait={wait}
+      maxLength={MAX_LENGTH}
+      slowButton={
+        runner ? (
           <button
             type="button"
             onClick={() => setSlowOpen(true)}
@@ -214,17 +169,9 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
           >
             <Clock className="h-5 w-5" aria-hidden />
           </button>
-        ) : null}
-        <button
-          type="submit"
-          disabled={!text.trim() || muted || wait > 0}
-          aria-label="Send"
-          className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-primary px-3 text-sm font-semibold text-white disabled:opacity-40"
-        >
-          {wait > 0 ? `${wait}s` : <Send className="h-5 w-5" aria-hidden />}
-        </button>
-      </form>
-
+        ) : null
+      }
+    >
       <Sheet open={Boolean(menu)} onClose={() => setMenu(null)} title={menu?.name ?? ""}>
         {menu ? (
           <div className="space-y-1 px-3 pb-[max(env(safe-area-inset-bottom),16px)]">
@@ -260,7 +207,7 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
           ))}
         </div>
       </Sheet>
-    </section>
+    </ChatView>
   );
 });
 

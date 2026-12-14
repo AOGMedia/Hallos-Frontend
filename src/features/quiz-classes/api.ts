@@ -136,6 +136,8 @@ export interface QuizClass extends Draft {
   cancelReason: string | null;
   /** Set when a save sent an approved quiz back to review. */
   notice?: string;
+  /** Set when the host archived it. Older servers don't send it. */
+  archivedAt?: string | null;
   /** Once approved: how many registered, the public link, and a join link per team. */
   registrations?: { confirmed: number };
   shareUrl?: string | null;
@@ -180,6 +182,8 @@ export interface QuizSummary {
   poster?: PosterSettings | null;
   maxContestants?: number;
   registered?: number;
+  /** Set when the host archived it (finished quizzes only). */
+  archivedAt?: string | null;
   /** Set when the quiz is an episode of a repeating show. */
   showId?: string;
   episode?: number;
@@ -270,6 +274,9 @@ export const quizApi = {
   fund: (id: string) => call<QuizClass>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/fund`, {})),
   cancel: (id: string, reason?: string) =>
     call<QuizClass>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/cancel`, { reason: reason || undefined })),
+  archive: (id: string, on: boolean) =>
+    call<QuizClass>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/${on ? "archive" : "unarchive"}`, {})),
+  runAgain: (id: string) => call<QuizClass>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/run-again`, {})),
   addEpisodes: (id: string, body: { every: RepeatEvery; count: number }) =>
     call<{ created: string[]; series: Series }>(apiClient.post(`${BASE}/classes/${encodeURIComponent(id)}/episodes`, body)),
 

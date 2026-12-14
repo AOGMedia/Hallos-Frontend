@@ -242,6 +242,29 @@ test.describe("My quiz classes", () => {
     await expect(page.getByTestId("mp-explainer")).toContainText("Game scores aren’t MP");
   });
 
+  test("a finished quiz can be archived, brought back, and run again", async ({ page, api }) => {
+    const quiz = api.readyClass({ title: "Tech Trivia Live", status: "ended" });
+    api.readyClass({ title: "Maths Marathon", status: "open" });
+    await page.goto(`/quiz-classes/studio/${quiz.id}`);
+    const panel = page.getByTestId("status-panel");
+    await panel.getByRole("button", { name: "Archive" }).click();
+    await expect(panel.getByRole("button", { name: "Move out of archive" })).toBeVisible();
+
+    await page.goto("/dashboard/quiz-classes");
+    const rows = page.getByTestId("quiz-class-row");
+    await expect(rows).toHaveCount(1);
+    await page.getByRole("button", { name: /Archived/ }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Tech Trivia Live");
+    await rows.click();
+
+    await page.getByTestId("status-panel").getByRole("button", { name: "Move out of archive" }).click();
+    await expect(page.getByTestId("status-panel").getByRole("button", { name: "Archive" })).toBeVisible();
+    await page.getByTestId("status-panel").getByRole("button", { name: "Run it again" }).click();
+    await expect(page).not.toHaveURL(new RegExp(`/studio/${quiz.id}$`));
+    await expect(page.getByLabel("Title")).toHaveValue("Tech Trivia Live");
+  });
+
   test("first visit shows how to start", async ({ page }) => {
     await page.goto("/dashboard/quiz-classes");
     await page.getByRole("link", { name: "Start building" }).click();

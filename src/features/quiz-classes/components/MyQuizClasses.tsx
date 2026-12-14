@@ -71,24 +71,28 @@ export function MyQuizClasses() {
   );
 }
 
-const GROUPS: Array<{ key: "all" | "act" | "upcoming" | "past"; label: string; statuses?: ClassStatus[] }> = [
+const GROUPS: Array<{ key: "all" | "act" | "upcoming" | "past" | "archived"; label: string; statuses?: ClassStatus[] }> = [
   { key: "all", label: "All" },
   { key: "act", label: "Needs you", statuses: ["draft", "changes_requested", "awaiting_funds"] },
   { key: "upcoming", label: "Upcoming", statuses: ["in_review", "open", "live"] },
   { key: "past", label: "Past", statuses: ["ended", "rejected", "cancelled"] },
+  { key: "archived", label: "Archived" },
 ];
 
 function QuizGrid({ items, config }: { items: QuizSummary[]; config: QuizConfig }) {
   const [group, setGroup] = useState<(typeof GROUPS)[number]["key"]>("all");
   const inGroup = (key: (typeof GROUPS)[number]["key"]) => {
+    // Archived quizzes only show under Archived.
+    if (key === "archived") return items.filter((i) => i.archivedAt);
+    const active = items.filter((i) => !i.archivedAt);
     const statuses = GROUPS.find((g) => g.key === key)?.statuses;
-    return statuses ? items.filter((i) => statuses.includes(i.status)) : items;
+    return statuses ? active.filter((i) => statuses.includes(i.status)) : active;
   };
   const shown = inGroup(group);
   return (
     <div className="space-y-4">
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Show">
-        {GROUPS.map((g) => {
+        {GROUPS.filter((g) => g.key !== "archived" || items.some((i) => i.archivedAt)).map((g) => {
           const count = inGroup(g.key).length;
           const on = group === g.key;
           return (
@@ -121,7 +125,7 @@ function QuizGrid({ items, config }: { items: QuizSummary[]; config: QuizConfig 
           <EmptyScene
             heading="h2"
             kind="no-quizzes"
-            title={group === "act" ? "Nothing needs you right now" : group === "past" ? "No past quizzes yet" : "Nothing coming up yet"}
+            title={group === "act" ? "Nothing needs you right now" : group === "past" ? "No past quizzes yet" : group === "archived" ? "Nothing archived" : "Nothing coming up yet"}
             text={group === "act" ? "Drafts, changes we ask for and rewards to pay show up here." : "Your quizzes show up here once they’re sent for review."}
           />
         </div>

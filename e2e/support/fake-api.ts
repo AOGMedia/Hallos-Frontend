@@ -568,6 +568,7 @@ export class FakeApi {
         poster: c.poster ?? { style: "auto", hideTitle: false },
         maxContestants: c.maxContestants,
         registered: (c as { registered?: number }).registered ?? 0,
+        archivedAt: (c as { archivedAt?: string | null }).archivedAt ?? null,
         updatedAt: new Date().toISOString(),
         ...(this.episodesOf(c).length > 1 ? { showId: c.showId ?? c.id, episode: c.number ?? 1 } : {}),
       }));
@@ -631,7 +632,7 @@ export class FakeApi {
     }
     if (rest === "/uploads/image" && method === "POST") return ok({ url: "/upload/cover-e2e.png" });
 
-    const match = /^\/classes\/([^/]+)(?:\/(submit|withdraw|fund|cancel|episodes))?$/.exec(rest);
+    const match = /^\/classes\/([^/]+)(?:\/(submit|withdraw|fund|cancel|episodes|archive|unarchive|run-again))?$/.exec(rest);
     if (!match) return fail(404, "Not found.");
     const quiz = this.state.classes.get(match[1]);
     if (!quiz) return fail(404, "This quiz class doesn’t exist.");
@@ -714,6 +715,16 @@ export class FakeApi {
     if (action === "cancel") {
       Object.assign(quiz, { status: "cancelled", version: quiz.version + 1, cancelReason: (body.reason as string) || null });
       return ok(this.view(quiz));
+    }
+    if (action === "archive" || action === "unarchive") {
+      if (!["ended", "cancelled", "rejected"].includes(quiz.status)) return fail(409, "Only finished quizzes can be archived.");
+      Object.assign(quiz, { archivedAt: action === "archive" ? new Date().toISOString() : null });
+      return ok(this.view(quiz));
+    }
+    if (action === "run-again") {
+      const { id: _id, status: _s, version: _v, startsAt: _t, archivedAt: _a, ...copy } = quiz as FakeClass & { archivedAt?: string | null };
+      const created = this.addClass({ ...copy, status: "draft", startsAt: null as unknown as string });
+      return reply(201, { success: true, data: this.view(created) });
     }
     return fail(404, "Not found.");
   }

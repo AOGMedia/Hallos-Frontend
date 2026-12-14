@@ -115,3 +115,14 @@ export function playTimesUp() {
   tone(660, 0, 0.18, 0.07, "sine");
   tone(440, 0.16, 0.4, 0.07, "sine");
 }
+
+/** For the host: someone raised a hand (a bright two-note chime, easy to notice). */
+export function playHand() {
+  tone(880, 0, 0.16, 0.09, "triangle");
+  tone(1175, 0.12, 0.28, 0.09, "triangle");
+}
+
+/** Someone came into the room (soft, so a rush of joins isn't noisy). */
+export function playJoin() {
+  tone(740, 0, 0.12, 0.035, "sine", 988);
+}
