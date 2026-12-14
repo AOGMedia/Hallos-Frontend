@@ -33,9 +33,9 @@ test.describe("contestant", () => {
     const results = page.getByTestId("results");
     await expect(results).toBeVisible(POLL);
     await expect(results.getByTestId("my-result")).toContainText("1st");
-    // A score is in points, never in the money unit (HP here).
+    // A score is in points, never in the money unit (MP here).
     await expect(results.getByTestId("my-result")).toContainText("10 pts");
-    await expect(results.getByTestId("my-result")).not.toContainText("HP");
+    await expect(results.getByTestId("my-result")).not.toContainText("MP");
   });
 
   test("the results show the prize once it's paid", async ({ page, api }) => {
@@ -56,9 +56,9 @@ test.describe("contestant", () => {
     room.prizes = { status: "paid", currency: "NGN", winners: [won], mine: won };
     const prize = results.getByTestId("my-prize");
     await expect(prize).toContainText("₦7,000.00", POLL);
-    await expect(prize).toContainText("5 HP");
+    await expect(prize).toContainText("5 MP");
     await expect(prize.getByRole("link", { name: "Open wallet" })).toHaveAttribute("href", "/dashboard/wallet");
-    await expect(results.getByLabel("Podium").getByTestId("prize-chip")).toHaveText("+5 HP");
+    await expect(results.getByLabel("Podium").getByTestId("prize-chip")).toHaveText("+5 MP");
   });
 
   test("a contestant shares a picture of their finish", async ({ page, api }) => {

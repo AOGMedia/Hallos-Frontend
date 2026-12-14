@@ -2,6 +2,7 @@
 
 import { Field, TextArea, TextInput, Toggle, surface } from "../ui";
 import { ImagePicker } from "../ImagePicker";
+import { PosterPicker } from "../PosterPicker";
 import type { StepProps } from "./types";
 
 /** Adds https:// when someone types a bare address ("acme.com"). */
@@ -11,7 +12,7 @@ const withScheme = (value: string) => {
   return /^https?:\/\//i.test(v) ? v.replace(/^http:\/\//i, "https://") : `https://${v}`;
 };
 
-export function BasicsStep({ draft, change, errors }: StepProps) {
+export function BasicsStep({ draft, change, errors, quiz }: StepProps) {
   const sponsor = draft.sponsor;
   return (
     <div className="space-y-6">
@@ -38,6 +39,16 @@ export function BasicsStep({ draft, change, errors }: StepProps) {
         <Field label="Cover picture" optional error={errors.coverUrl} hint="A wide picture works best (16:9).">
           <ImagePicker label="Cover picture" value={draft.coverUrl} onChange={(coverUrl) => change({ coverUrl })} />
         </Field>
+      </section>
+
+      <section className={`${surface} space-y-3 p-5`} aria-labelledby="qc-card-style">
+        <div>
+          <h2 id="qc-card-style" className="text-[15px] font-semibold text-white">
+            Card style
+          </h2>
+          <p className="text-sm text-white/55">How your quiz looks on the quiz classes page.</p>
+        </div>
+        <PosterPicker draft={draft} quiz={quiz} change={change} />
       </section>
 
       <section className={`${surface} space-y-4 p-5`}>

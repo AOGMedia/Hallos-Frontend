@@ -1,11 +1,11 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
-import { Trophy } from "lucide-react";
 import { roomApi, type BoardPerson, type Leaderboard as Board } from "../api";
 import { useRoom } from "../store";
 import { SCORE_SHORT } from "../score";
 import { EmptyScene } from "../../components/EmptyScene";
+import { ArenaPanel, ArenaRank, ArenaRow } from "../../components/Arena";
 
 /**
  * Rank, name and team, answered, correct and points, with Individuals and
@@ -18,6 +18,7 @@ export const Leaderboard = memo(function Leaderboard({ id, compact = false }: { 
   const live = useRoom((s) => s.leaderboard);
   const teams = useRoom((s) => s.teams);
   const myId = useRoom((s) => s.me.userId);
+  const title = useRoom((s) => s.title);
   const short = SCORE_SHORT;
   const [tab, setTab] = useState<"people" | "teams">("people");
   const [full, setFull] = useState<Board | null>(null);
@@ -80,52 +81,56 @@ export const Leaderboard = memo(function Leaderboard({ id, compact = false }: { 
       ) : null}
 
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        {tab === "people" ? (
-          people.length ? (
-            <ol className="space-y-1.5" aria-label="Individuals">
-              {people.slice(0, compact ? 10 : undefined).map((p) => {
-                const team = teamOf(p.teamId);
-                const mine = p.userId === myId;
-                return (
-                  <li
-                    key={p.userId}
-                    ref={mine ? myRow : undefined}
-                    className={`flex items-center gap-3 rounded-2xl px-3 py-2 ${mine ? "bg-primary/20 ring-1 ring-primary/60" : "bg-white/[0.04]"}`}
-                  >
-                    <Rank rank={p.rank} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-medium">{mine ? "You" : p.name}</span>
-                      <span className="text-xs text-white/50">
-                        {team ? <span style={{ color: team.colour }}>{team.name} · </span> : null}
-                        {p.correct}/{p.answered ?? p.correct} correct
-                      </span>
-                    </span>
-                    <span className="text-[15px] font-bold tabular-nums">
-                      {p.points}
-                      <span className="ml-1 text-xs font-medium text-white/45">{short}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
+        <ArenaPanel
+          tag="Live rankings"
+          kicker={title}
+          title={tab === "people" ? `Top ${Math.min(people.length || 10, compact ? 10 : people.length || 10)}` : "Team"}
+          accent={tab === "people" ? "Players" : "Standings"}
+          pointsLabel={short}
+          columns={tab === "people" ? people.length > 0 : teamRows.length > 0}
+        >
+          {tab === "people" ? (
+            people.length ? (
+              <ol className="space-y-1.5" aria-label="Individuals">
+                {people.slice(0, compact ? 10 : undefined).map((p) => {
+                  const team = teamOf(p.teamId);
+                  const mine = p.userId === myId;
+                  return (
+                    <ArenaRow
+                      key={p.userId}
+                      rowRef={mine ? myRow : undefined}
+                      rank={p.rank}
+                      name={p.name}
+                      you={mine}
+                      avatarUrl={p.avatarUrl}
+                      sub={
+                        <>
+                          {team ? <span style={{ color: team.colour }}>{team.name} · </span> : null}
+                          {p.correct}/{p.answered ?? p.correct} correct
+                        </>
+                      }
+                      points={p.points}
+                      short={short}
+                      correct={p.correct}
+                      answered={p.answered ?? p.correct}
+                    />
+                  );
+                })}
+              </ol>
+            ) : (
+              <EmptyScene kind="no-contestants" layout="inline" heading="p" title="No scores yet" text="Points show here as answers come in." />
+            )
           ) : (
-            <EmptyScene kind="no-contestants" layout="inline" heading="p" title="No scores yet" text="Points show here as answers come in." />
-          )
-        ) : (
-          <ol className="space-y-1.5" aria-label="Teams">
-            {teamRows.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] px-3 py-2">
-                <Rank rank={t.rank} />
-                <span aria-hidden className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: t.colour }} />
-                <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{t.name}</span>
-                <span className="text-[15px] font-bold tabular-nums">{t.points}</span>
-              </li>
-            ))}
-          </ol>
-        )}
+            <ol className="space-y-1.5" aria-label="Teams">
+              {teamRows.map((t) => (
+                <ArenaRow key={t.id} rank={t.rank} name={t.name} dot={t.colour} points={t.points} short={short} />
+              ))}
+            </ol>
+          )}
+        </ArenaPanel>
         {tab === "people" && me && !myRowVisible ? (
           <div className="sticky bottom-0 mt-2 flex items-center gap-3 rounded-2xl bg-primary px-3 py-2 shadow-[0_-8px_20px_rgba(0,0,0,0.35)]" data-testid="my-rank">
-            <Rank rank={me.rank} />
+            <ArenaRank rank={me.rank} />
             <span className="flex-1 text-[15px] font-semibold">You</span>
             <span className="text-[15px] font-bold tabular-nums">
               {me.points}
@@ -137,18 +142,6 @@ export const Leaderboard = memo(function Leaderboard({ id, compact = false }: { 
     </div>
   );
 });
-
-function Rank({ rank }: { rank: number }) {
-  const medal = rank === 1 ? "#ffb020" : rank === 2 ? "#c7cbd6" : rank === 3 ? "#d08a52" : null;
-  return (
-    <span
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums"
-      style={medal ? { backgroundColor: medal, color: "#121726" } : { backgroundColor: "rgba(255,255,255,0.08)" }}
-    >
-      {rank === 1 ? <Trophy className="h-4 w-4" aria-label="1st" /> : rank}
-    </span>
-  );
-}
 
 /** Head-to-head bar: each team's share of the points, in its colour. */
 function TeamBar({ rows }: { rows: Board["teams"] }) {

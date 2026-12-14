@@ -57,6 +57,7 @@ export function toDraft(quiz: QuizClass): Draft {
     title: quiz.title,
     description: quiz.description,
     coverUrl: quiz.coverUrl,
+    ...(quiz.poster ? { poster: quiz.poster } : {}),
     kind: quiz.kind,
     currency: quiz.currency,
     sponsor: quiz.sponsor,
@@ -81,12 +82,14 @@ export function toPayload(draft: Draft): Draft {
 
 /**
  * Whether saving these changes to an approved quiz sends it back to review:
- * anything other than the start time, length and contestant limit (same rule
- * as the server's needsReview).
+ * anything other than the start time, length, contestant limit and card
+ * style (same rule as the server's needsReview).
  */
 export function needsReview(before: Draft, after: Draft): boolean {
   const content = (d: Draft) => {
-    const { startsAt, durationMinutes, maxContestants, ...rest } = toPayload(d);
+    // The card style is only how the card looks: it never needs another review.
+    const { startsAt, durationMinutes, maxContestants, poster, ...rest } = toPayload(d);
+    void poster;
     void startsAt;
     void durationMinutes;
     void maxContestants;

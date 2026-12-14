@@ -11,6 +11,7 @@ import { EmptyScene } from "../../components/EmptyScene";
 import { SCORE_SHORT } from "../score";
 import { HostPayout, MyPrize, PrizeChip } from "./Prizes";
 
+import { ArenaPanel, ArenaRow } from "../../components/Arena";
 /** Loaded only when someone taps Share. */
 const ShareSheet = dynamic(() => import("./ShareSheet").then((m) => m.ShareSheet), { ssr: false });
 
@@ -179,22 +180,28 @@ export function Results({ id, myId }: { id: string; myId: number }) {
 
       {data.people.length > 3 ? (
         <section aria-labelledby="results-all">
-          <h2 id="results-all" className="mb-2 text-sm font-semibold text-white/80">
+          <h2 id="results-all" className="sr-only">
             Everyone
           </h2>
-          <ol className="space-y-1.5">
-            {data.people.map((p) => (
-              <li key={p.userId} className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${p.userId === myId ? "bg-primary/20 ring-1 ring-primary/60" : "bg-white/[0.04]"}`}>
-                <span className="w-6 text-center text-sm font-bold tabular-nums text-white/60">{p.rank}</span>
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate font-medium">{p.userId === myId ? "You" : p.name}</span>
-                  <PrizeChip winner={prizeOf(p.userId)} short={data.pointsShort} />
-                </span>
-                <span className="text-sm text-white/50">{p.correct} correct</span>
-                <span className="w-12 text-right font-bold tabular-nums">{p.points}</span>
-              </li>
-            ))}
-          </ol>
+          <ArenaPanel tag="Final standings" kicker={data.title} title="Full" accent="Leaderboard" pointsLabel={SCORE_SHORT}>
+            <ol className="space-y-1.5">
+              {data.people.map((p) => (
+                <ArenaRow
+                  key={p.userId}
+                  rank={p.rank}
+                  name={p.name}
+                  you={p.userId === myId}
+                  avatarUrl={p.avatarUrl}
+                  sub={`${p.correct}/${p.answered ?? p.correct} correct`}
+                  chip={<PrizeChip winner={prizeOf(p.userId)} short={data.pointsShort} />}
+                  points={p.points}
+                  short={SCORE_SHORT}
+                  correct={p.correct}
+                  answered={p.answered ?? p.correct}
+                />
+              ))}
+            </ol>
+          </ArenaPanel>
         </section>
       ) : null}
 

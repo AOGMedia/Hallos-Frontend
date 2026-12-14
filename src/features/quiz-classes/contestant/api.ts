@@ -12,6 +12,8 @@ export type Method = "free" | "wallet" | "card";
 
 export interface QuizCard {
   id: string;
+  /** Older servers don't send it. */
+  poster?: import("../api").PosterSettings | null;
   status: ClassStatus;
   title: string;
   coverUrl: string | null;
@@ -26,6 +28,8 @@ export interface QuizCard {
   maxContestants: number;
   host: { id: number; name: string; avatarUrl: string | null };
   sponsor: { name: string; logoUrl: string | null; url: string | null } | null;
+  /** What prices and prizes are counted in, e.g. "MP" (Morgan Points). Older servers don't send it. */
+  pointsShort?: string;
   /** Set when this quiz is an episode of a repeating show. */
   series?: { showId: string; episode: number } | null;
 }
