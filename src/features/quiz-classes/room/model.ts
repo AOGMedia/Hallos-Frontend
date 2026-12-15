@@ -127,6 +127,9 @@ export function applyEvent(state: RoomState, event: QuizEvent, { seatId }: { sea
       if (!mine && me.role === "contestant" && round?.winnerId === me.userId) refetch = true;
       break;
     }
+    case "recording":
+      next.recording = event.recording as RoomState["recording"];
+      break;
     case "cohosts": {
       const cohosts = (event.cohosts as RoomState["cohosts"]) ?? [];
       next.cohosts = cohosts;

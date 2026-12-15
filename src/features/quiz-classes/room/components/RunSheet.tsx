@@ -1,10 +1,11 @@
 "use client";
 
-import { memo, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Hand, MicOff, Pause, Play, SkipForward, Square, Users } from "lucide-react";
+import { memo, useEffect, useState } from "react";
+import { Check, ChevronDown, ChevronUp, Hand, Hourglass, MicOff, Pause, Play, SkipForward, Square, Users } from "lucide-react";
 import { tap } from "../../lib/haptics";
 import type { RunQuestion } from "../api";
 import { useRoom } from "../store";
+import { useOthersHere } from "../presence";
 
 export interface RunActions {
   push: () => void;
@@ -15,6 +16,8 @@ export interface RunActions {
   openToAll: () => void;
   end: () => void;
   muteAll: () => void;
+  /** Reads the state again (the host's count of players who came in). */
+  refresh?: () => void;
 }
 
 const LETTERS = ["A", "B", "C", "D", "E"];
@@ -24,7 +27,20 @@ const LETTERS = ["A", "B", "C", "D", "E"];
  * to pick from, the next question, and Push, Skip, Pause and End. A side panel
  * on desktop; a bottom sheet on phones that folds down to one big button.
  */
-export const RunSheet = memo(function RunSheet({ actions, busy, variant }: { actions: RunActions; busy: boolean; variant: "panel" | "sheet" }) {
+export const RunSheet = memo(function RunSheet({
+  actions,
+  busy,
+  variant,
+  onRecord,
+  recordingOn = false,
+}: {
+  actions: RunActions;
+  busy: boolean;
+  variant: "panel" | "sheet";
+  /** Phones: Record sits with the host's other controls (the side buttons are full). */
+  onRecord?: () => void;
+  recordingOn?: boolean;
+}) {
   const [open, setOpen] = useState(true);
   const status = useRoom((s) => s.status);
   const role = useRoom((s) => s.me.role);
@@ -33,7 +49,18 @@ export const RunSheet = memo(function RunSheet({ actions, busy, variant }: { act
   const sheet = useRoom((s) => s.runSheet);
   const hands = useRoom((s) => s.hands);
   const teams = useRoom((s) => s.teams);
+  const playersJoined = useRoom((s) => s.playersJoined);
+  const othersHere = useOthersHere();
+  const refresh = actions.refresh;
+
+  // Someone new connected while the server still says nobody has come in: ask again.
+  useEffect(() => {
+    if (playersJoined === 0 && othersHere && refresh) refresh();
+  }, [othersHere, playersJoined, refresh]);
+
   if (status !== "live" || !sheet) return null;
+  // Nobody to play: the server has seen no contestant come in, or nobody but the hosts is connected.
+  const nobody = playersJoined === 0 ? "joined" : othersHere === 0 ? "here" : null;
 
   const active = round && (round.status === "open" || round.status === "answering");
   const lastPlayed = !active && !sheet.next;
@@ -47,6 +74,8 @@ export const RunSheet = memo(function RunSheet({ actions, busy, variant }: { act
     <Big onClick={actions.skip} busy={busy} tone="quiet" icon={<SkipForward className="h-5 w-5" />} label="Skip question" />
   ) : lastPlayed ? (
     <Big onClick={actions.end} busy={busy} tone="danger" icon={<Square className="h-5 w-5" />} label="End quiz and show results" />
+  ) : nobody ? (
+    <WaitingForPlayers why={nobody} />
   ) : (
     <Big onClick={actions.push} busy={busy} icon={<Play className="h-5 w-5" />} label={`Push question ${sheet.next?.position ?? sheet.played + 1}`} />
   );
@@ -125,6 +154,14 @@ export const RunSheet = memo(function RunSheet({ actions, busy, variant }: { act
           <Small onClick={actions.pause} icon={<Pause className="h-4 w-4" />} label="Pause" />
         ) : null}
         <Small onClick={actions.muteAll} icon={<MicOff className="h-4 w-4" />} label="Mute all" />
+        {onRecord ? (
+          <Small
+            onClick={onRecord}
+            testId="record-button"
+            icon={<span className={`h-3 w-3 rounded-full ${recordingOn ? "bg-[#f5313b] motion-safe:animate-pulse" : "border-2 border-[#ff7a80]"}`} aria-hidden />}
+            label={recordingOn ? "Recording" : "Record"}
+          />
+        ) : null}
         {role === "host" && !lastPlayed ? <Small onClick={actions.end} icon={<Square className="h-4 w-4" />} label="End quiz" tone="danger" /> : null}
       </div>
     </div>
@@ -162,6 +199,30 @@ export const RunSheet = memo(function RunSheet({ actions, busy, variant }: { act
     </section>
   );
 });
+
+/** Push held while there's nobody to play: a calm, live-looking wait instead of a dead button. */
+function WaitingForPlayers({ why }: { why: "joined" | "here" }) {
+  return (
+    <div data-testid="waiting-for-players" role="status" className="rounded-2xl border border-[#3ee8ff]/25 bg-[#3ee8ff]/[0.06] p-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#3ee8ff]/15 text-[#3ee8ff]">
+          <Hourglass className="h-5 w-5 motion-safe:animate-[spin_3s_ease-in-out_infinite]" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[15px] font-bold">Waiting for players</p>
+          <p className="text-[13px] leading-snug text-white/60">
+            {why === "joined"
+              ? "Nobody has come in to play yet. Push opens as soon as a contestant joins."
+              : "Nobody but the hosts is in the room right now. Push opens when a contestant is back."}
+          </p>
+        </div>
+      </div>
+      <button type="button" disabled className="mt-3 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-white/[0.06] text-[15px] font-bold text-white/40">
+        <Play className="h-5 w-5" aria-hidden /> Push question
+      </button>
+    </div>
+  );
+}
 
 function QuestionPreview({ label, question }: { label: string; question: RunQuestion }) {
   return (
@@ -202,10 +263,11 @@ function Big({ onClick, busy, icon, label, tone = "primary" }: { onClick: () => 
   );
 }
 
-function Small({ onClick, icon, label, tone }: { onClick: () => void; icon: React.ReactNode; label: string; tone?: "danger" }) {
+function Small({ onClick, icon, label, tone, testId }: { onClick: () => void; icon: React.ReactNode; label: string; tone?: "danger"; testId?: string }) {
   return (
     <button
       type="button"
+      data-testid={testId}
       onClick={() => {
         tap();
         onClick();

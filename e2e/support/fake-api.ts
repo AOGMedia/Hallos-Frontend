@@ -385,7 +385,7 @@ export class FakeApi {
     const rest = path.slice(base.length);
 
     // ----- The quiz room -----
-    const inRoom = /^\/room\/([^/]+)\/([a-z-]+)$/.exec(rest);
+    const inRoom = /^\/room\/([^/]+)\/([a-z-]+(?:\/[^/]+\/public)?)$/.exec(rest);
     if (inRoom) {
       const room = this.state.rooms.get(inRoom[1]);
       if (!room) return fail(404, "This quiz class doesn’t exist.");

@@ -11,6 +11,7 @@ import { roomApi, type BoardPerson, type PrizeWinner, type Results as ResultsDat
 import { EmptyScene } from "../../components/EmptyScene";
 import { SCORE_SHORT } from "../score";
 import { HostPayout, MyPrize, PrizeChip } from "./Prizes";
+import { RecordingsPanel } from "./Recordings";
 import { ArenaPanel, ArenaRow } from "../../components/Arena";
 
 /** Loaded only when someone taps Share. */
@@ -20,7 +21,7 @@ const ShareSheet = dynamic(() => import("./ShareSheet").then((m) => m.ShareSheet
  * After the quiz: the podium, your finish, everyone's standing and the teams,
  * with a share button. Rewards are paid from these standings.
  */
-export function Results({ id, myId }: { id: string; myId: number }) {
+export function Results({ id, myId, isHost = false }: { id: string; myId: number; isHost?: boolean }) {
   const [data, setData] = useState<ResultsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -167,6 +168,7 @@ export function Results({ id, myId }: { id: string; myId: number }) {
       ) : null}
 
       <HostPayout prizes={prizes} gaveUp={gaveUp} />
+      {isHost ? <RecordingsPanel id={id} /> : null}
 
       <div className="grid grid-cols-2 gap-2">
         <button

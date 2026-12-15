@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useCall } from "@stream-io/video-react-sdk";
-import { Clock, ShieldCheck, UserX, VolumeX, Volume2 } from "lucide-react";
+import { Clock, Info, ShieldCheck, UserX, VolumeX, Volume2 } from "lucide-react";
 import { Sheet } from "@/features/live/getstream/components/Sheet";
 import { newEventId } from "@/features/live/getstream/lib/events";
 import { tap } from "../../lib/haptics";
@@ -11,6 +11,7 @@ import { isRunner } from "../model";
 import { useRoom } from "../store";
 import { feedItems, onFeed } from "../feed";
 import { ChatView, type ChatEntry, type ChatMessage } from "../components/ChatView";
+import { SlowModeInfo } from "../components/SlowModeInfo";
 
 /** Quiz chat rides on the call as its own event kind (not the class chat's). */
 export const QUIZ_CHAT_EVENT = "hallos.quizchat";
@@ -41,6 +42,7 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
   const [now, setNow] = useState(() => Date.now());
   const [menu, setMenu] = useState<Message | null>(null);
   const [slowOpen, setSlowOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const blocked = useRef(new Set<number>());
   blocked.current = new Set(mutedIds.split(",").filter(Boolean).map(Number));
 
@@ -159,16 +161,32 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
       muted={muted}
       wait={wait}
       maxLength={MAX_LENGTH}
+      onSlowInfo={() => setInfoOpen(true)}
       slowButton={
         runner ? (
-          <button
-            type="button"
-            onClick={() => setSlowOpen(true)}
-            aria-label={slow ? `Slow mode ${slow} seconds` : "Slow mode"}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/45 text-white/80 hover:bg-black/60"
-          >
-            <Clock className="h-5 w-5" aria-hidden />
-          </button>
+          <span className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setSlowOpen(true)}
+              aria-label={slow ? `Slow mode ${slow} seconds` : "Slow mode"}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white/80 hover:bg-black/60"
+            >
+              <Clock className="h-5 w-5" aria-hidden />
+              {slow ? <span className="absolute -right-0.5 -top-0.5 rounded-full bg-[#3ee8ff] px-1 text-[9px] font-extrabold leading-4 text-[#0a1230]">{slow}</span> : null}
+            </button>
+            <button
+              type="button"
+              data-testid="slow-info"
+              onClick={() => {
+                tap();
+                setInfoOpen(true);
+              }}
+              aria-label="What slow mode does"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              <Info className="h-4 w-4" aria-hidden />
+            </button>
+          </span>
         ) : null
       }
     >
@@ -192,7 +210,14 @@ export const QuizChat = memo(function QuizChat({ id, variant, onError }: { id: s
         ) : null}
       </Sheet>
 
+      <SlowModeInfo open={infoOpen} onClose={() => setInfoOpen(false)} seconds={slow} runner={runner} />
       <Sheet open={slowOpen} onClose={() => setSlowOpen(false)} title="Slow mode" icon={<Clock className="h-4 w-4 text-primary" aria-hidden />}>
+        <p className="px-4 pb-3 text-sm text-white/65">
+          Everyone waits this long between messages. You and co-hosts aren&apos;t slowed.{" "}
+          <button type="button" onClick={() => { setSlowOpen(false); setInfoOpen(true); }} className="font-semibold text-[#3ee8ff]">
+            More
+          </button>
+        </p>
         <div className="grid grid-cols-5 gap-2 px-4 pb-[max(env(safe-area-inset-bottom),16px)]">
           {SLOW_STEPS.map((s) => (
             <button

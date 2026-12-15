@@ -28,6 +28,9 @@ export interface RoomStore {
   seat: () => string | null;
 }
 
+/** How far along the room is: a snapshot never moves it backwards. */
+const stage = (status: RoomState["status"]) => (status === "live" ? 1 : status === "ended" || status === "cancelled" ? 2 : 0);
+
 export function createRoomStore(initial: RoomState, { seat = null, seatId = null }: { seat?: string | null; seatId?: string | null } = {}): RoomStore {
   let state = initial;
   let offset = clockOffset(initial.serverTime);
@@ -40,8 +43,11 @@ export function createRoomStore(initial: RoomState, { seat = null, seatId = null
   return {
     get: () => state,
     set: (next) => {
-      // An older snapshot (a slow response) never overwrites newer events.
+      // An older snapshot (a slow response) never overwrites newer events, and
+      // never takes the room back a step (a poll sent before "go live" that
+      // lands after it would show the lobby again).
       if (next.seq < state.seq && next.status === state.status) return;
+      if (stage(next.status) < stage(state.status) && next.seq <= state.seq) return;
       state = next;
       offset = clockOffset(next.serverTime);
       emit();

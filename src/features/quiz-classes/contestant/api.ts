@@ -96,6 +96,8 @@ export interface QuizPage extends QuizCard {
   rewards: Rewards;
   teams: PublicTeam[];
   joiningTeam: { id: string; name: string; colour: string } | null;
+  /** Recordings the host saved and shared, once it's over (older servers don't send it). */
+  replays?: Array<{ id: string; url: string; startedAt: string | null; seconds: number | null }>;
   isHost: boolean;
   registration: Registration | null;
   pointsName?: string;

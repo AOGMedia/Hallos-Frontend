@@ -271,3 +271,137 @@ test.describe("getting in", () => {
     await expect(page.getByTestId("room-link")).toHaveCount(0);
   });
 });
+
+test.describe("in the room", () => {
+  test("leaving asks first; the live clock runs", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.state.liveAt = new Date(Date.now() - 125_000).toISOString();
+    room.push();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await expect(page.getByTestId("live-clock")).toHaveText(/^2:0\d$/);
+
+    await page.getByRole("button", { name: "Leave the room" }).click();
+    const sheet = page.getByTestId("leave-sheet");
+    await expect(sheet).toContainText("Your score stays");
+    await sheet.getByRole("button", { name: "Stay" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/quiz-classes/${quiz.id}/room$`));
+
+    await page.getByRole("button", { name: "Leave the room" }).click();
+    await page.getByTestId("confirm-leave").click();
+    await expect(page).toHaveURL(new RegExp(`/quiz-classes/${quiz.id}$`));
+  });
+
+  test("the question folds away and moves out of the way", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.push();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    const card = page.getByTestId("question-card");
+    await expect(card).toBeVisible();
+
+    await page.getByTestId("card-fold").click();
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId("card-folded")).toContainText("Q1");
+    await page.getByTestId("card-folded").click();
+    await expect(card).toBeVisible();
+
+    // Up with the keyboard (drag works the same way), and it stays there after a reload.
+    const before = (await card.boundingBox())!.y;
+    await page.getByTestId("card-grip").focus();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(async () => (await card.boundingBox())!.y).toBeLessThan(before - 30);
+    await page.reload();
+    await expect.poll(async () => (await page.getByTestId("question-card").boundingBox())?.y ?? before).toBeLessThan(before - 30);
+
+    // A new question opens it again.
+    await page.getByTestId("card-fold").click();
+    room.state.round!.status = "skipped";
+    room.push();
+    await expect(page.getByTestId("question-card")).toBeVisible(POLL);
+  });
+
+  test("the quiz poster fills the stage when there's no video", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live" });
+    const room = api.addRoom(quiz.id);
+    room.state.poster = { style: "arcade", hideTitle: false };
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await expect(page.getByTestId("room-poster").getByTestId("poster-title")).toBeVisible();
+  });
+
+  test("a quiz's shared replay shows on its page", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "ended", replays: [{ id: "rec-1", url: "/upload/replay.mp4", startedAt: null, seconds: 600 }] } as never);
+    await page.goto(`/quiz-classes/${quiz.id}`);
+    await expect(page.getByTestId("replays").getByLabel("Replay")).toHaveAttribute("src", "/upload/replay.mp4");
+  });
+});
+
+test.describe("host extras", () => {
+  test("Push waits until someone has come in to play", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live", isHost: true });
+    const room = api.addRoom(quiz.id, { role: "host" });
+    room.state.playersJoined = 0;
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    const sheet = page.getByTestId("run-sheet");
+    await expect(sheet.getByTestId("waiting-for-players")).toContainText("Nobody has come in to play yet");
+    await expect(sheet.getByRole("button", { name: /^Push question/ })).toBeDisabled();
+
+    room.state.playersJoined = 1;
+    room.state.seq += 1;
+    await expect(sheet.getByRole("button", { name: "Push question 1" })).toBeEnabled(POLL);
+  });
+
+  test("recording: choose what to record, start and stop; everyone sees REC", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live", isHost: true });
+    const room = api.addRoom(quiz.id, { role: "host" });
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await page.getByTestId("record-button").click();
+    const sheet = page.getByTestId("record-sheet");
+    await expect(sheet.getByTestId("record-preview")).toContainText("The question card on screen isn't in the video");
+
+    await sheet.getByTestId("record-mode-manual").click();
+    await sheet.getByTestId("record-start").click();
+    await expect(page.getByTestId("rec-badge")).toBeVisible(POLL);
+    await expect(sheet.getByTestId("record-stop")).toBeVisible();
+    await sheet.getByTestId("record-stop").click();
+    await expect(page.getByTestId("rec-badge")).toHaveCount(0, POLL);
+    expect(room.calls.filter((c) => c.action === "recording").map((c) => c.body)).toEqual([
+      { action: "mode", mode: "manual" },
+      { action: "start" },
+      { action: "stop" },
+    ]);
+  });
+
+  test("after the quiz: preview, save, discard, and share a recording", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live", isHost: true });
+    const room = api.addRoom(quiz.id, { role: "host" });
+    const part = (n: number) => ({ id: null, filename: `part-${n}.mp4`, status: "ready", isPublic: false, url: null, previewUrl: `/upload/part-${n}.mp4`, startedAt: null, endedAt: null, seconds: 300 + n });
+    room.recordings = [part(1), part(2)];
+    room.end();
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+
+    const panel = page.getByTestId("recordings");
+    await expect(panel.getByTestId("recording")).toHaveCount(2, POLL);
+    await expect(panel.getByTestId("recording").first().getByLabel("Recording part 1")).toHaveAttribute("src", "/upload/part-1.mp4#t=0.5");
+    await panel.getByTestId("recording").nth(1).getByTestId("recording-discard").click();
+    await expect(panel.getByTestId("recording")).toHaveCount(1);
+    await panel.getByTestId("recording-save").click();
+    await expect(panel).toContainText("Saved · Private");
+    await panel.getByTestId("recording-public").click();
+    await expect(panel.getByTestId("recording-public")).toHaveAttribute("aria-checked", "true");
+    await expect(panel).toContainText("Saved · Public");
+  });
+
+  test("the lobby lets the host choose to record the whole quiz", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "open", isHost: true });
+    api.addRoom(quiz.id, { role: "host", status: "open" });
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await page.getByTestId("lobby-record").click();
+    await page.getByTestId("record-mode-full").click();
+    await expect(page.getByTestId("record-sheet")).toContainText("Recording starts the moment you go live");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("lobby-record")).toContainText("the whole quiz");
+  });
+});

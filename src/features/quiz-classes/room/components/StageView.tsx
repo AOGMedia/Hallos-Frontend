@@ -4,6 +4,7 @@ import { memo, type ReactNode, type Ref } from "react";
 import { Hand } from "lucide-react";
 import { RoomAvatar } from "@/features/live/getstream/components/RoomAvatar";
 import { useRoom } from "../store";
+import { RoomPoster } from "./RoomPoster";
 
 /** One camera on the stage. `video` is whatever draws it (the SDK's view, or a still). */
 export interface StageTile {
@@ -11,6 +12,8 @@ export interface StageTile {
   userId: string;
   name: string;
   speaking?: boolean;
+  /** False while their camera is off (the poster shows instead). Unknown counts as on. */
+  hasVideo?: boolean;
   video: ReactNode;
 }
 
@@ -40,12 +43,24 @@ export const StageView = memo(function StageView({
 
   return (
     <div className="relative h-full w-full bg-[#0b0f1a]">
-      {host ? (
+      {host && host.hasVideo !== false ? (
         <div className="absolute inset-0">{host.video}</div>
       ) : (
-        <div className="flex h-full flex-col items-center justify-start gap-3 px-6 pt-[16dvh] text-center text-white/70">
-          <RoomAvatar name={hostName} image={null} speaking={false} className="h-24 w-24 text-3xl ring-1 ring-white/10" />
-          <p className="text-sm">Waiting for {hostName}&apos;s camera…</p>
+        // Camera off, or not here yet: the quiz's poster, with the host's picture (their voice still plays).
+        <div className="absolute inset-0">
+          <RoomPoster>
+            <div className="flex flex-col items-center gap-2">
+              <RoomAvatar
+                name={hostName}
+                image={null}
+                speaking={Boolean(host?.speaking)}
+                className="h-16 w-16 text-xl ring-2 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.45)] lg:h-20 lg:w-20 lg:text-2xl"
+              />
+              <p className="max-w-full truncate rounded-full bg-black/45 px-3 py-1 text-xs font-semibold text-white/90 lg:text-sm">
+                {host ? `${hostName} · camera off` : `Waiting for ${hostName}…`}
+              </p>
+            </div>
+          </RoomPoster>
         </div>
       )}
 

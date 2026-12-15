@@ -96,7 +96,7 @@ export function ArenaPanel({
 }
 
 /** Stage lights and a faint hex grid behind the panel. */
-function ArenaBackdrop() {
+export function ArenaBackdrop() {
   return (
     <svg aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
       <defs>
