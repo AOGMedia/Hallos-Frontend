@@ -43,7 +43,10 @@ export function QuizRoomEntry({ id }: { id: string }) {
       storeRef.current.setSeat(seat ?? storeRef.current.seat(), seatId ?? storeRef.current.seatId());
       storeRef.current.set(result.state);
     }
-    if (result.video) setVideo(result.video);
+    // The same call for the same person keeps its connection: a fresh token
+    // (going live answers with one) mustn't drop the host back to the camera check.
+    const fresh = result.video;
+    if (fresh) setVideo((now) => (now && now.callId === fresh.callId && now.userId === fresh.userId && now.apiKey === fresh.apiKey ? now : fresh));
   }, []);
 
   const join = useCallback(async () => {
@@ -146,6 +149,7 @@ function Stages({
 }) {
   const status = useRoom((s) => s.status);
   const myId = useRoom((s) => s.me.userId);
+  const isHost = useRoom((s) => s.me.role === "host");
   const [notice, setNotice] = useState<string | null>(null);
 
   const onSignal = useCallback(
@@ -172,7 +176,7 @@ function Stages({
   if (status === "ended") {
     return (
       <Page>
-        <Results id={id} myId={myId} />
+        <Results id={id} myId={myId} isHost={isHost} />
       </Page>
     );
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, type FormEvent, type ReactNode } from "react";
-import { CheckCircle2, Clock, Hand, LogIn, MessageCircle, Send } from "lucide-react";
+import { CheckCircle2, Clock, Hand, Info, LogIn, MessageCircle, Send } from "lucide-react";
 import type { FeedItem } from "../feed";
 import { SCORE_SHORT } from "../score";
 
@@ -49,6 +49,8 @@ export interface ChatViewProps {
   maxLength: number;
   /** The slow-mode button, for hosts. */
   slowButton?: ReactNode;
+  /** Opens what slow mode does (from the "Slow mode" pill). */
+  onSlowInfo?: () => void;
   /** Sheets (moderation, slow mode) rendered after the chat. */
   children?: ReactNode;
 }
@@ -69,6 +71,7 @@ export const ChatView = memo(function ChatView({
   wait,
   maxLength,
   slowButton,
+  onSlowInfo,
   children,
 }: ChatViewProps) {
   const overlay = variant === "overlay";
@@ -92,9 +95,16 @@ export const ChatView = memo(function ChatView({
             <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#3ee39a] motion-reduce:animate-none" />
           </h2>
           {slow ? (
-            <span className="flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-white/70">
+            <button
+              type="button"
+              onClick={onSlowInfo}
+              disabled={!onSlowInfo}
+              aria-label={`Slow mode ${slow} seconds. What it does`}
+              className="flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-white/70 transition hover:bg-white/[0.12] disabled:cursor-default"
+            >
               <Clock className="h-3.5 w-3.5" aria-hidden /> Slow mode {slow}s
-            </span>
+              {onSlowInfo ? <Info className="h-3.5 w-3.5 text-[#3ee8ff]" aria-hidden /> : null}
+            </button>
           ) : null}
         </header>
       ) : null}
@@ -162,6 +172,18 @@ export const ChatView = memo(function ChatView({
           }`}
         />
         {slowButton}
+        {overlay && !slowButton && slow && onSlowInfo ? (
+          <button
+            type="button"
+            onClick={onSlowInfo}
+            aria-label={`Slow mode ${slow} seconds. What it does`}
+            data-testid="slow-info"
+            className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/45 px-3 text-[12px] font-bold text-white/85 transition active:scale-95 motion-reduce:transform-none"
+          >
+            <Clock className="h-3.5 w-3.5" aria-hidden /> {slow}s
+            <Info className="h-3.5 w-3.5 text-[#3ee8ff]" aria-hidden />
+          </button>
+        ) : null}
         <button
           type="submit"
           disabled={!text.trim() || muted || wait > 0}

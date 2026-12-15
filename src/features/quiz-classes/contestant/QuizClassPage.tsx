@@ -11,6 +11,7 @@ import { QuizApiError } from "../api";
 import { formatMoney, formatPoints, ordinal } from "../lib/draft";
 import { success, tap } from "../lib/haptics";
 import { EmptyScene, SceneArt } from "../components/EmptyScene";
+import { ArenaCard, ArenaHeading } from "../room/components/ArenaSheet";
 import { Pill, PrimaryButton, SecondaryButton, surface } from "../components/ui";
 import { contestantApi, contestantKeys, type QuizPage, type Registration } from "./api";
 import { RegisterSheet } from "./RegisterSheet";
@@ -253,6 +254,8 @@ export function QuizClassPage({ id }: { id: string }) {
           </div>
         </header>
 
+        {quiz.replays?.length ? <Replays replays={quiz.replays} /> : null}
+
         {confirmed ? <YouAreIn quiz={quiz} registration={mine!} soon={soon} leaving={leaving} onLeave={leave} /> : null}
 
         <dl className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -463,6 +466,24 @@ function YouAreIn({
           </button>
         )
       ) : null}
+    </section>
+  );
+}
+
+/** The host's shared recordings of the quiz, to watch after it. Videos load only when played. */
+function Replays({ replays }: { replays: NonNullable<QuizPage["replays"]> }) {
+  return (
+    <section className="mt-6" aria-label="Replay" data-testid="replays">
+      <ArenaCard>
+        <ArenaHeading tag={replays.length > 1 ? `${replays.length} parts` : "Replay"} title="Watch the" accent="replay" />
+        <ol className="space-y-3">
+          {replays.map((r, i) => (
+            <li key={r.id} className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
+              <video src={r.url} controls preload="none" playsInline className="aspect-video w-full object-contain" aria-label={replays.length > 1 ? `Replay, part ${i + 1}` : "Replay"} />
+            </li>
+          ))}
+        </ol>
+      </ArenaCard>
     </section>
   );
 }

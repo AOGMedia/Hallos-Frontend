@@ -1,11 +1,11 @@
 "use client";
 
-import { memo, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronLeft, PauseCircle, Volume2, VolumeX } from "lucide-react";
 import { tap } from "../../lib/haptics";
 import { onSoundChange, setSound, soundOn } from "../sounds";
 import type { Toast } from "../engine";
-import { useRoom } from "../store";
+import { useRoom, useRoomStore } from "../store";
 
 /** Title, LIVE, question count, viewers and the sound switch. */
 export const TopBar = memo(function TopBar({ onLeave, viewers }: { onLeave: () => void; viewers?: ReactNode }) {
@@ -29,6 +29,8 @@ export const TopBar = memo(function TopBar({ onLeave, viewers }: { onLeave: () =
         {status === "live" ? (
           <span className="shrink-0 rounded-full bg-[#f5313b] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide">Live</span>
         ) : null}
+        {status === "live" ? <LiveClock /> : null}
+        <RecDot />
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
         {status === "live" && total ? (
           <span className="shrink-0 text-xs font-semibold tabular-nums text-white/70" aria-label={`Question ${played} of ${total}`}>
@@ -50,6 +52,41 @@ export const TopBar = memo(function TopBar({ onLeave, viewers }: { onLeave: () =
         {sound ? <Volume2 className="h-5 w-5" aria-hidden /> : <VolumeX className="h-5 w-5" aria-hidden />}
       </button>
     </header>
+  );
+});
+
+/** How long the quiz has been live, the same for everyone (server clock). */
+const LiveClock = memo(function LiveClock() {
+  const liveAt = useRoom((s) => s.liveAt);
+  const store = useRoomStore();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const started = liveAt ? Date.parse(liveAt) : NaN;
+  if (!Number.isFinite(started)) return null;
+  const total = Math.max(0, Math.floor((now + store.offset() - started) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const text = h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
+  return (
+    <span data-testid="live-clock" className="shrink-0 text-xs font-semibold tabular-nums text-white/80" aria-label={`Live for ${h ? `${h} h ` : ""}${m} min`}>
+      {text}
+    </span>
+  );
+});
+
+/** Everyone sees when the room is being recorded. */
+const RecDot = memo(function RecDot() {
+  const on = useRoom((s) => Boolean(s.recording?.on));
+  if (!on) return null;
+  return (
+    <span data-testid="rec-badge" className="flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-1.5 py-1 sm:px-2 sm:py-0.5 text-[11px] font-bold uppercase tracking-wide" aria-label="This quiz is being recorded">
+      <span className="h-2 w-2 rounded-full bg-[#f5313b] motion-safe:animate-pulse" aria-hidden />
+      <span className="hidden sm:inline">Rec</span>
+    </span>
   );
 });
 

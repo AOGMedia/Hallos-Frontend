@@ -1,6 +1,6 @@
 import { apiClient } from "@/lib/api/client";
 import { call } from "../api";
-import type { ClassStatus, Currency, Difficulty } from "../api";
+import type { ClassStatus, Currency, Difficulty, PosterSettings } from "../api";
 
 /**
  * The quiz room: join, read the state, play (hands and answers), and run the
@@ -94,6 +94,10 @@ export interface RoomState {
   status: ClassStatus;
   title: string;
   coverUrl: string | null;
+  /** The quiz's poster design (older servers don't send it). */
+  poster?: PosterSettings | null;
+  /** Whether the room is being recorded (older servers don't send it). */
+  recording?: RecordingState;
   kind: "standard" | "competition";
   startsAt: string | null;
   liveAt: string | null;
@@ -116,6 +120,8 @@ export interface RoomState {
   pointsShort: string;
   me: { userId: number; role: RoomRole; hand: "up" | "down" | "picked" | "done" | null; attempted: boolean; teamId: string | null };
   runSheet?: { current: RunQuestion | null; next: RunQuestion | null; played: number; total: number };
+  /** Hosts only: contestants who have come into the room. Push waits for one. */
+  playersJoined?: number;
   seq: number;
   serverTime: string;
 }
@@ -219,6 +225,38 @@ export interface GiftCatalogue {
   received?: Array<{ currency: Currency; count: number; amount: number }>;
 }
 
+export type RecordMode = "off" | "full" | "manual";
+export interface RecordingState {
+  mode: RecordMode;
+  on: boolean;
+  since: string | null;
+}
+
+/** A recording file: 'ready' (waiting for the host to save or discard), 'saving', 'saved' or 'failed'. */
+export interface Recording {
+  id: string | null;
+  filename: string;
+  status: "ready" | "saving" | "saved" | "failed";
+  isPublic: boolean;
+  /** Saved copy. */
+  url: string | null;
+  /** GetStream's link for a preview before saving (expires; read fresh). */
+  previewUrl?: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  seconds: number | null;
+}
+
+export interface RecordingList {
+  recording: RecordingState;
+  recordings: Recording[];
+  /** A file may still be on its way (a minute or two after recording stops). */
+  processing: boolean;
+  /** GetStream didn't answer: the list may be missing files. */
+  unavailable: boolean;
+  canSave: boolean;
+}
+
 export type ModerationAction = "mute_chat" | "unmute_chat" | "remove" | "slow_mode" | "mute_all";
 
 const room = (id: string, path: string) => `/api/live-quiz/room/${encodeURIComponent(id)}/${path}`;
@@ -248,6 +286,14 @@ export const roomApi = {
   cohost: (id: string, userId: number, on: boolean) => call<{ cohosts: RoomState["cohosts"] }>(apiClient.post(room(id, "cohosts"), { userId, on })),
   moderate: (id: string, body: { action: ModerationAction; userId?: number; seconds?: number }) =>
     call<Record<string, unknown>>(apiClient.post(room(id, "moderate"), body)),
+
+  record: (id: string, body: { action: "start" | "stop" } | { action: "mode"; mode: RecordMode }) =>
+    call<RecordingState>(apiClient.post(room(id, "recording"), body)),
+  recordings: (id: string) => call<RecordingList>(apiClient.get(room(id, "recordings"))),
+  decideRecording: (id: string, filename: string, action: "save" | "discard") =>
+    call<RecordingList>(apiClient.post(room(id, "recordings"), { filename, action })),
+  shareRecording: (id: string, recordingId: string, on: boolean) =>
+    call<Recording>(apiClient.post(room(id, `recordings/${encodeURIComponent(recordingId)}/public`), { public: on })),
 
   gifts: (id: string) => call<GiftCatalogue>(apiClient.get(room(id, "gifts"))),
   sendGift: (id: string, code: string, idempotencyKey: string) =>

@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef } from "react";
 import {
+  hasVideo,
   ParticipantView,
   useCall,
   useCallStateHooks,
@@ -33,6 +34,7 @@ const tileOf = (p: StreamVideoParticipant): StageTile => ({
   userId: p.userId,
   name: p.name || "Guest",
   speaking: p.isSpeaking,
+  hasVideo: hasVideo(p),
   video: <ParticipantView participant={p} trackType="videoTrack" VideoPlaceholder={Placeholder} ParticipantViewUI={null} className={VIDEO_CLASS} />,
 });
 

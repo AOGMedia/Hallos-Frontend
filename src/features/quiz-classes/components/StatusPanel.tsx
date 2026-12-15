@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, RotateCcw } from "lucide-react";
+import { RecordingsPanel } from "../room/components/Recordings";
 import { quizApi, QuizApiError, type QuizClass } from "../api";
 import { formatMoney, formatWhen, STATUS_TEXT } from "../lib/draft";
 import { success } from "../lib/haptics";
@@ -149,6 +150,7 @@ export function StatusPanel({ quiz, onUpdated }: { quiz: QuizClass; onUpdated: (
             </SecondaryButton>
           </>
         ) : null}
+        {quiz.status === "ended" ? <RecordingsPanel id={quiz.id} /> : null}
         {CANCELLABLE.includes(quiz.status) ? (
           <SecondaryButton className="w-full text-[#ff7a80]" disabled={busy !== null} onClick={() => setCancelling(true)}>
             Cancel quiz class

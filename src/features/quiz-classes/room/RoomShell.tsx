@@ -1,22 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Gift, Maximize2, Share2, Square, Trophy, X } from "lucide-react";
+import { Circle, DoorOpen, Gift, Maximize2, Share2, Square, Trophy, X } from "lucide-react";
 import { Sheet } from "@/features/live/getstream/components/Sheet";
 import { tap } from "../lib/haptics";
-import { SceneArt } from "../components/EmptyScene";
-import { roomApi, type JoinResult } from "./api";
+import { roomApi, type JoinResult, type RecordMode } from "./api";
 import { useAction, useHeartbeat, useToasts } from "./engine";
 import { isRunner } from "./model";
 import { useRoom, useRoomStore } from "./store";
 import { Celebration } from "./components/Celebration";
 import { RoomCues } from "./components/RoomCues";
+import { RoomPoster } from "./components/RoomPoster";
 import { GiftSheet, QuizGiftOverlay } from "./components/Gifts";
 import { Leaderboard } from "./components/Leaderboard";
 import { Lobby } from "./components/Lobby";
 import { PlayBar } from "./components/PlayBar";
 import { QuestionCard } from "./components/QuestionCard";
+import { FloatingCard } from "./components/FloatingCard";
+import { RecordSheet } from "./components/RecordSheet";
+import { ArenaActions, ArenaCard, ArenaHeading, dangerButton, mainButton, quietButton } from "./components/ArenaSheet";
 import { RunSheet, type RunActions } from "./components/RunSheet";
 import { PausedBanner, Toasts, TopBar } from "./components/TopBar";
 
@@ -70,6 +73,11 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
   const [boardOpen, setBoardOpen] = useState(false);
   const [boardBig, setBoardBig] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
+  const recordingOn = useRoom((s) => Boolean(s.recording?.on));
+  const recordMode = useRoom((s) => s.recording?.mode ?? "off");
+  const liveAt = useRoom((s) => s.liveAt);
 
   useHeartbeat(id, runner && (status === "live" || status === "open"));
 
@@ -107,15 +115,47 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
       openToAll: () => void run(() => roomApi.openToAll(id)),
       end: () => setConfirmEnd(true),
       muteAll: () => void run(() => roomApi.moderate(id, { action: "mute_all" }).then(() => show("Everyone's mic is off", "success"))),
+      refresh: () => void refetch(),
     }),
-    [id, run, show],
+    [id, run, show, refetch],
   );
+
+  const [record, recording] = useAction(
+    useCallback((body: { action: "start" | "stop" } | { action: "mode"; mode: RecordMode }) => roomApi.record(id, body), [id]),
+    opts,
+  );
+  const recordActions = useMemo(
+    () => ({
+      onMode: (mode: RecordMode) => void record({ action: "mode", mode }),
+      onStart: () => void record({ action: "start" }),
+      onStop: () => void record({ action: "stop" }),
+    }),
+    [record],
+  );
+
+  // "Record the whole quiz": once live and connected, start it if the server couldn't
+  // (it needs someone in the call). A few quiet tries, then the host can press Start.
+  const autoTries = useRef<{ liveAt: string | null; count: number }>({ liveAt: null, count: 0 });
+  useEffect(() => {
+    if (role !== "host" || !stage || status !== "live" || recordMode !== "full" || recordingOn) return;
+    if (autoTries.current.liveAt !== liveAt) autoTries.current = { liveAt, count: 0 };
+    if (autoTries.current.count >= 3) return;
+    const timer = setTimeout(() => {
+      autoTries.current.count += 1;
+      roomApi.record(id, { action: "start" }).then(() => void refetch(), () => {});
+    }, autoTries.current.count === 0 ? 2500 : 10_000);
+    return () => clearTimeout(timer);
+  }, [role, stage, status, recordMode, recordingOn, liveAt, id, refetch]);
 
   const onPass = useCallback(() => {
     if (store.get().me.hand === "up") void hand(false);
   }, [store, hand]);
 
   const leave = useCallback(() => router.push(`/quiz-classes/${id}`), [router, id]);
+  const askLeave = useCallback(() => {
+    tap();
+    setLeaving(true);
+  }, []);
   const share = useCallback(async () => {
     tap();
     const url = `${window.location.origin}/quiz-classes/${id}`;
@@ -161,17 +201,72 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
     </Sheet>
   );
 
+  const leaveDialog = (
+    <Sheet open={leaving} onClose={() => setLeaving(false)} title="Leave the room" icon={<DoorOpen className="h-4 w-4 text-[#3ee8ff]" aria-hidden />}>
+      <div className="px-3 pb-[max(env(safe-area-inset-bottom),16px)]" data-testid="leave-sheet">
+        <ArenaCard>
+          <ArenaHeading
+            tag={status === "live" ? "Quiz is live" : "Before the start"}
+            title="Leave"
+            accent="the room?"
+            note={
+              status !== "live"
+                ? role === "host"
+                  ? "Nobody can play until you go live. Come back before the start time."
+                  : "The quiz hasn't started. Come back before it does to play."
+                : role === "host"
+                  ? "Leaving doesn't end the quiz. If you're away for a while it pauses for everyone until you're back."
+                  : role === "cohost"
+                    ? "The quiz carries on with the host. You can come back while it's live."
+                    : role === "contestant"
+                      ? "You can come back while it's live. Your score stays, but questions while you're away are missed."
+                      : "You can come back any time while it's live."
+            }
+          />
+          <ArenaActions>
+            <button type="button" autoFocus onClick={() => setLeaving(false)} className={mainButton}>
+              Stay
+            </button>
+            <button type="button" data-testid="confirm-leave" onClick={leave} className={role === "host" && status === "live" ? dangerButton : quietButton}>
+              Leave
+            </button>
+          </ArenaActions>
+        </ArenaCard>
+      </div>
+    </Sheet>
+  );
+
+  const recordSheet = role === "host" ? <RecordSheet open={recordOpen} onClose={() => setRecordOpen(false)} busy={recording} {...recordActions} /> : null;
+
   // Before the quiz: the lobby page (scrolls; the camera check sits inside it).
   if (status !== "live") {
     return (
       <div className="min-h-[100dvh] bg-[#0b0f1a]">
         <div className="sticky top-0 z-20 bg-[#0b0f1a]/85 pb-2 backdrop-blur">
-          <TopBar onLeave={leave} viewers={viewers} />
+          <TopBar onLeave={askLeave} viewers={viewers} />
           <div className="mt-2">
             <Toasts toasts={toasts} />
           </div>
         </div>
+        {role === "host" && status === "open" ? (
+          <div className="mx-auto mt-3 flex max-w-xl justify-center px-4">
+            <button
+              type="button"
+              data-testid="lobby-record"
+              onClick={() => {
+                tap();
+                setRecordOpen(true);
+              }}
+              className="flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-4 text-sm font-semibold text-white hover:bg-white/[0.1]"
+            >
+              <Circle className="h-3.5 w-3.5 fill-[#f5313b] text-[#f5313b]" aria-hidden />
+              {recordMode === "full" ? "Recording: the whole quiz" : recordMode === "manual" ? "Recording: parts I choose" : "Record this quiz"}
+            </button>
+          </div>
+        ) : null}
         <Lobby onGoLive={() => void goLive()} goLiveBusy={goingLive} canGoLive={role === "host"} check={check} />
+        {leaveDialog}
+        {recordSheet}
       </div>
     );
   }
@@ -184,6 +279,13 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
         </RailButton>
       ) : null}
       {react}
+      {role === "host" && desktop ? (
+        <RailButton label={recordingOn ? "Recording. Open the controls" : "Record"} onClick={() => setRecordOpen(true)} testId="record-button">
+          <span className="relative flex h-6 w-6 items-center justify-center">
+            <span className={`h-4 w-4 rounded-full ${recordingOn ? "bg-[#f5313b] motion-safe:animate-pulse" : "border-2 border-white"}`} aria-hidden />
+          </span>
+        </RailButton>
+      ) : null}
       {!desktop ? (
         <RailButton label="Leaderboard" onClick={() => setBoardOpen(true)} testId="board-button">
           <Trophy className="h-6 w-6" aria-hidden />
@@ -206,7 +308,7 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
         <RoomCues />
 
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2">
-          <TopBar onLeave={leave} viewers={viewers} />
+          <TopBar onLeave={askLeave} viewers={viewers} />
           <PausedBanner />
           <Toasts toasts={toasts} />
         </div>
@@ -217,17 +319,24 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2">
           {/* Hosts on phones read the question (with its answer) in the run sheet. */}
           {!(runner && !desktop) ? (
-            <div className="pointer-events-auto mx-auto w-full max-w-xl px-3">
+            <FloatingCard>
               <QuestionCard onAnswer={answer} answering={answering} onPass={onPass} />
+            </FloatingCard>
+          ) : null}
+          {/* The gap on the right stays tappable: the side buttons sit there. */}
+          {!desktop && chat ? (
+            <div className="pr-16">
+              <div className="pointer-events-auto">{chat("overlay", onError)}</div>
             </div>
           ) : null}
-          {!desktop && chat ? <div className="pointer-events-auto pr-16">{chat("overlay", onError)}</div> : null}
           {role === "contestant" ? (
             <div className="pointer-events-auto mx-auto w-full max-w-md px-3 pb-[max(env(safe-area-inset-bottom),12px)]">
               <PlayBar onHand={(up) => void hand(up)} busy={handBusy} />
             </div>
           ) : null}
-          {runner && !desktop ? <RunSheet actions={actions} busy={running} variant="sheet" /> : null}
+          {runner && !desktop ? (
+            <RunSheet actions={actions} busy={running} variant="sheet" onRecord={role === "host" ? () => setRecordOpen(true) : undefined} recordingOn={recordingOn} />
+          ) : null}
           {!runner && role !== "contestant" ? <div className="h-[max(env(safe-area-inset-bottom),12px)]" /> : null}
         </div>
         {/* Gifts play over everything on the stage, the question card included. */}
@@ -275,6 +384,8 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
       </Sheet>
       {boardBig ? <BigBoard id={id} onClose={() => setBoardBig(false)} /> : null}
       {endDialog}
+      {leaveDialog}
+      {recordSheet}
     </div>
   );
 }
@@ -339,12 +450,11 @@ function RailButton({ label, onClick, children, testId }: { label: string; onCli
 function NoVideoStage() {
   const host = useRoom((s) => s.host);
   return (
-    <div className="flex h-full flex-col items-center justify-start gap-4 bg-[#0f1422] px-6 pt-[14dvh] text-center lg:pt-[18dvh]">
-      <SceneArt kind="offline" className="h-28 w-auto opacity-90" />
-      <div>
+    <RoomPoster>
+      <div className="max-w-xs rounded-2xl bg-black/50 px-4 py-3">
         <p className="text-base font-semibold">{host.name} is hosting</p>
-        <p className="mt-1 text-sm text-white/55">Video isn&apos;t showing on this device. The quiz still works here.</p>
+        <p className="mt-1 text-sm text-white/65">Video isn&apos;t showing on this device. The quiz still works here.</p>
       </div>
-    </div>
+    </RoomPoster>
   );
 }

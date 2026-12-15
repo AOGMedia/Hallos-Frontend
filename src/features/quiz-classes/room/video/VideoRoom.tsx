@@ -28,6 +28,7 @@ import { QuizChat } from "./QuizChat";
 import { WatchingButton } from "../components/Watching";
 import { pushFeed, uniquePeople } from "../feed";
 import { playJoin } from "../sounds";
+import { setOthersHere } from "../presence";
 import { Stage } from "./Stage";
 
 const isTouch = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -279,7 +280,7 @@ function useAutoMic(call: Call | null) {
   }, [call, store]);
 }
 
-/** Reactions, and camera and mic switches for whoever publishes. */
+/** Reactions, and camera and mic switches for everyone who plays (viewers only watch). */
 const RailExtras = memo(function RailExtras({ bus }: { bus: ReactionBus }) {
   const call = useCall();
   const role = useRoom((s) => s.me.role);
@@ -288,7 +289,6 @@ const RailExtras = memo(function RailExtras({ bus }: { bus: ReactionBus }) {
   const { useCameraState, useMicrophoneState } = useCallStateHooks();
   const { isEnabled: camOn } = useCameraState();
   const { isEnabled: micOn } = useMicrophoneState();
-  const runner = role === "host" || role === "cohost";
 
   return (
     <>
@@ -307,7 +307,8 @@ const RailExtras = memo(function RailExtras({ bus }: { bus: ReactionBus }) {
           {camOn ? <Camera className="h-6 w-6" aria-hidden /> : <CameraOff className="h-6 w-6" aria-hidden />}
         </RoundButton>
       ) : null}
-      {runner ? (
+      {/* Everyone who plays can mute and unmute. Contestants' mics still turn on by themselves when picked to answer. */}
+      {role !== "viewer" ? (
         <RoundButton label={micOn ? "Mute your mic" : "Unmute your mic"} onClick={() => void call?.microphone.toggle().catch(() => {})} pressed={!micOn}>
           {micOn ? <Mic className="h-6 w-6" aria-hidden /> : <MicOff className="h-6 w-6" aria-hidden />}
         </RoundButton>
@@ -345,6 +346,8 @@ const ViewerCount = memo(function ViewerCount() {
   const participants = useParticipants();
   const myId = useRoom((s) => s.me.userId);
   const runner = useRoom((s) => s.me.role === "host" || s.me.role === "cohost");
+  const hostId = useRoom((s) => s.host.id);
+  const cohostIds = useRoom((s) => s.cohosts.map((c) => c.userId).join(","));
   const ids = participants.map((p) => `${p.userId}:${p.name ?? ""}:${p.image ?? ""}`).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed only when who is here changes, not on every speaking/track update
   const people = useMemo(() => uniquePeople(participants), [ids]);
@@ -368,6 +371,13 @@ const ViewerCount = memo(function ViewerCount() {
       }
     }
   }, [people, myId, runner]);
+
+  // Who could play: everyone here but the host and co-hosts.
+  useEffect(() => {
+    const runners = new Set([hostId, ...cohostIds.split(",").filter(Boolean).map(Number)]);
+    setOthersHere(people.filter((p) => !runners.has(p.userId)).length);
+  }, [people, hostId, cohostIds]);
+  useEffect(() => () => setOthersHere(null), []);
 
   return <WatchingButton people={people} />;
 });

@@ -38,6 +38,10 @@ export class FakeRoom {
   calls: Array<{ action: string; body: Json }> = [];
   /** What GET results says was paid (tests set it; null leaves it out, like an older server). */
   prizes: Json | null = null;
+  /** Recording files (tests add them): ready ones wait for Save or Discard. */
+  recordings: Array<{ id: string | null; filename: string; status: string; isPublic: boolean; url: string | null; previewUrl?: string | null; startedAt: string | null; endedAt: string | null; seconds: number | null }> = [];
+  /** GET recordings says a file is still being prepared. */
+  processing = false;
   private pushed = 0;
 
   constructor(
@@ -71,6 +75,8 @@ export class FakeRoom {
       teams: competition ? TEAMS : [],
       leaderboard: { people: [], teams: [], me: null },
       chat: { slowModeSeconds: 0, muted: false },
+      recording: { mode: "off", on: false, since: null },
+      ...(role === "host" || role === "cohost" ? { playersJoined: 3 } : {}),
       pointsName: "Morgan Points",
       pointsShort: "MP",
       me: { userId: role === "host" ? HOST.id : ME.userId, role, hand: null, attempted: false, teamId: competition && role !== "host" ? TEAMS[0].id : null },
@@ -241,6 +247,32 @@ export class FakeRoom {
         this.bump();
         return { status: 200, data: { correct, points: correct ? 10 : 0, correctIndex: correct ? q.correctIndex : undefined } };
       }
+      case "POST recording": {
+        const rec = s.recording as { mode: string; on: boolean; since: string | null };
+        if (body.action === "mode") {
+          rec.mode = String(body.mode);
+          if (s.status === "live" && rec.mode === "full" && !rec.on) Object.assign(rec, { on: true, since: new Date().toISOString() });
+          if (rec.mode === "off") Object.assign(rec, { on: false, since: null });
+        } else if (body.action === "start") {
+          if (s.status !== "live") return { status: 409, message: "Recording starts once the quiz is live." };
+          if (rec.mode === "off") rec.mode = "manual";
+          Object.assign(rec, { on: true, since: rec.since ?? new Date().toISOString() });
+        } else if (body.action === "stop") {
+          if (rec.mode === "full") rec.mode = "manual";
+          Object.assign(rec, { on: false, since: null });
+        }
+        this.bump();
+        return { status: 200, data: rec };
+      }
+      case "GET recordings":
+        return { status: 200, data: this.recordingList() };
+      case "POST recordings": {
+        const file = this.recordings.find((r) => r.filename === body.filename);
+        if (!file) return { status: 404, message: "That recording isn’t there any more." };
+        if (body.action === "discard") this.recordings = this.recordings.filter((r) => r !== file);
+        else Object.assign(file, { id: file.id ?? `rec-${file.filename}`, status: "saved", url: file.previewUrl ?? "/upload/recording.mp4", previewUrl: null });
+        return { status: 200, data: this.recordingList() };
+      }
       case "GET gifts":
         return {
           status: 200,
@@ -253,8 +285,20 @@ export class FakeRoom {
             canGift: s.status === "live",
           },
         };
-      default:
+      default: {
+        const share = /^recordings\/([^/]+)\/public$/.exec(action);
+        if (share && method === "POST") {
+          const file = this.recordings.find((r) => r.id === share[1] && r.status === "saved");
+          if (!file) return { status: 404, message: "Only a saved recording can be shared." };
+          file.isPublic = body.public === true;
+          return { status: 200, data: file };
+        }
         return null;
+      }
     }
+  }
+
+  private recordingList() {
+    return { recording: this.state.recording, recordings: this.recordings, processing: this.processing, unavailable: false, canSave: true };
   }
 }
