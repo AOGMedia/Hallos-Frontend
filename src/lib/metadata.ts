@@ -25,6 +25,8 @@ interface MetadataContent {
   description: string;
   /** Share image. Relative paths are made absolute; empty falls back to the default Hallos card. */
   thumbnail?: string | null;
+  /** The thumbnail's size, when known (helps apps show the large preview straight away). */
+  thumbnailSize?: { width: number; height: number };
   /** Canonical path for this page, e.g. `/blog/my-post`. Sets the canonical link and og:url. */
   path?: string;
   /** @deprecated use `path` — kept so older callers keep compiling. */
@@ -56,6 +58,7 @@ export function buildMetadata({
   title,
   description,
   thumbnail,
+  thumbnailSize,
   path,
   url,
   type = 'website',
@@ -67,7 +70,7 @@ export function buildMetadata({
   const desc = toDescription(description) || SITE.description;
   const pageUrl = path ? absoluteUrl(path) : url;
   const image = thumbnail
-    ? { url: absoluteUrl(thumbnail), alt: title }
+    ? { url: absoluteUrl(thumbnail), alt: title, ...(thumbnailSize ?? {}) }
     : { url: absoluteUrl(SITE.ogImage.path), width: SITE.ogImage.width, height: SITE.ogImage.height, alt: SITE.ogImage.alt };
 
   return {
