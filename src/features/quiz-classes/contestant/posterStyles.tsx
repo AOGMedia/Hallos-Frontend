@@ -197,7 +197,8 @@ const confetti: [number, number, string, number][] = [
   [64, 9, "#ff4f8b", 35], [30, 18, "#3ec7ff", -50], [70, 76, "#3ec7ff", 15], [4, 72, "#ff8a3d", 30],
 ];
 
-const BACKDROPS: Record<PosterStyle, ReactNode> = {
+/** The backdrop drawings themselves (viewBox 0 0 100 80), also used by the shared-link card. */
+export const BACKDROPS: Record<PosterStyle, ReactNode> = {
   bubble: (
     <>
       <circle cx="50" cy="40" r="30" fill="rgba(255,255,255,0.07)" />
