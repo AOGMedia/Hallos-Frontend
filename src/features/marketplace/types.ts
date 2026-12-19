@@ -39,6 +39,7 @@ export interface OfferCard {
   type: ProductType;
   priceMinor: number;
   currency: Currency;
+  /** The cover photo (the first of `images`), or null when there are none. */
   imageUrl: string | null;
   /** null: unlimited. */
   stock: number | null;
@@ -47,7 +48,12 @@ export interface OfferCard {
 
 export type PurchaseBlock = "own_offer" | "sold_out" | "store_closed" | "unavailable";
 
+/** At most this many photos per offer; the first is the cover. */
+export const MAX_OFFER_IMAGES = 5;
+
 export interface OfferPage extends OfferCard {
+  /** Every photo in order, cover first. */
+  images: string[];
   description: string;
   store: Store;
   /** Whether this person can buy it now. Visitors get `canBuy: true` and sign in at checkout. */
@@ -56,6 +62,7 @@ export interface OfferPage extends OfferCard {
 
 /** The seller's own copy of an offer. */
 export interface Offer extends OfferCard {
+  images: string[];
   description: string;
   active: boolean;
   sold: number;
@@ -70,7 +77,8 @@ export interface OfferInput {
   priceMinor: number;
   currency: Currency;
   stock: number | null;
-  imageUrl: string | null;
+  /** Up to MAX_OFFER_IMAGES uploaded photo URLs, cover first. Publishing (active) needs at least one. */
+  images: string[];
   active: boolean;
 }
 

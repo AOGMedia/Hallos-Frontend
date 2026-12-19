@@ -22,11 +22,14 @@ import { LinkButton, PageSpinner, SecondaryButton } from "./ui";
 export function MarketGate({
   shell,
   wide = false,
+  backdrop = false,
   back = "/marketplace",
   children,
 }: {
   shell: "public" | "dashboard";
   wide?: boolean;
+  /** The band's colours echoed on the page behind it (pages that show the shoppers band). */
+  backdrop?: boolean;
   back?: string;
   children: (config: MarketConfig) => ReactNode;
 }) {
@@ -40,8 +43,26 @@ export function MarketGate({
   return (
     <>
       <MemberBackBar fallbackHref={back} />
-      <main className={`mx-auto px-4 pb-32 pt-24 text-white sm:px-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{body}</main>
+      <div className="relative overflow-x-clip">
+        {backdrop || closed ? <MarketBackdrop /> : null}
+        <main className={`relative mx-auto px-4 pb-32 pt-24 text-white sm:px-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{body}</main>
+      </div>
     </>
+  );
+}
+
+/**
+ * Each band panel's colour spills up onto the page behind it as a wide arc
+ * (violet, mauve, plum), flat tints on the navy. One SVG, stretched to the
+ * page width; it ends around the title so the offers sit on calm navy.
+ */
+function MarketBackdrop() {
+  return (
+    <svg aria-hidden viewBox="0 0 1440 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 top-0 h-[500px] w-full sm:h-[600px] lg:h-[680px]">
+      <path d="M0 0H560C520 35 420 70 0 78Z" fill="rgb(106 87 229 / 0.16)" />
+      <path d="M380 0H1060C1040 30 900 60 720 62C540 60 400 30 380 0Z" fill="rgb(159 127 157 / 0.12)" />
+      <path d="M880 0H1440V78C1020 70 920 35 880 0Z" fill="rgb(110 74 115 / 0.24)" />
+    </svg>
   );
 }
 

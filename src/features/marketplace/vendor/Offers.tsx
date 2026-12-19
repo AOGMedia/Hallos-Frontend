@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { marketApi, marketKeys, useMyOffers } from "../api";
 import { TYPE_HINT, TYPE_LABEL, currencySymbol, formatMinor, minorToInput, parseMajor } from "../lib";
 import { OfferCover, RowsSkeleton } from "../components/cards";
@@ -27,6 +27,7 @@ import {
   surface,
 } from "../components/ui";
 import type { Currency, MarketConfig, Offer, OfferInput, ProductType, Vendor } from "../types";
+import { PhotosField } from "./Photos";
 import { VendorFrame } from "./Store";
 
 /** The seller's offers: the list, and the editor for a new or existing offer. */
@@ -127,10 +128,9 @@ function EditorLoader({ id, vendor, config }: { id?: string; vendor: Vendor; con
 
 const TITLE_MAX = 90;
 const DESCRIPTION_MAX = 2000;
-const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 /** The editor's form state and checks. */
-function useOfferForm(offer?: Offer) {
+function useOfferForm(offer: Offer | undefined, approved: boolean) {
   const [title, setTitle] = useState(offer?.title ?? "");
   const [type, setType] = useState<ProductType>(offer?.type ?? "digital");
   const [description, setDescription] = useState(offer?.description ?? "");
@@ -138,13 +138,14 @@ function useOfferForm(offer?: Offer) {
   const [price, setPrice] = useState(offer ? minorToInput(offer.priceMinor) : "");
   const [limited, setLimited] = useState(offer ? offer.stock !== null : false);
   const [stock, setStock] = useState(offer?.stock ?? 10);
-  const [imageUrl, setImageUrl] = useState<string | null>(offer?.imageUrl ?? null);
+  const [images, setImages] = useState<string[]>(offer?.images ?? []);
   const [active, setActive] = useState(offer?.active ?? false);
 
   const priceMinor = parseMajor(price);
   const errors = {
     title: title.trim().length < 3 ? "Give it a title of at least 3 characters." : null,
     price: priceMinor === null || priceMinor <= 0 ? "Enter a price, for example 5000." : null,
+    images: active && approved && !images.length ? "Add at least one photo to publish." : null,
   };
   const input: OfferInput = {
     title: title.trim(),
@@ -153,14 +154,14 @@ function useOfferForm(offer?: Offer) {
     currency,
     priceMinor: priceMinor ?? 0,
     stock: limited ? stock : null,
-    imageUrl,
+    images,
     active,
   };
   return {
-    fields: { title, type, description, currency, price, limited, stock, imageUrl, active },
-    set: { setTitle, setType, setDescription, setCurrency, setPrice, setLimited, setStock, setImageUrl, setActive },
+    fields: { title, type, description, currency, price, limited, stock, images, active },
+    set: { setTitle, setType, setDescription, setCurrency, setPrice, setLimited, setStock, setImages, setActive },
     errors,
-    valid: !errors.title && !errors.price,
+    valid: !errors.title && !errors.price && !errors.images,
     priceMinor,
     input,
   };
@@ -169,16 +170,18 @@ function useOfferForm(offer?: Offer) {
 function OfferForm({ offer, vendor, config }: { offer?: Offer; vendor: Vendor; config: MarketConfig }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const form = useOfferForm(offer);
+  const approved = vendor.status === "approved";
+  const form = useOfferForm(offer, approved);
   const { fields: f, set } = form;
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const approved = vendor.status === "approved";
 
   const save = async () => {
     setTouched(true);
+    if (uploading) return setError("Wait for your photos to finish uploading.");
     if (!form.valid) return;
     setBusy(true);
     setError(null);
@@ -204,7 +207,7 @@ function OfferForm({ offer, vendor, config }: { offer?: Offer; vendor: Vendor; c
       <h2 className="mb-5 text-[22px] font-semibold">{offer ? "Edit offer" : "New offer"}</h2>
       <div className="space-y-4">
         <FormCard>
-          <ImageField url={f.imageUrl} type={f.type} onChange={set.setImageUrl} />
+          <PhotosField photos={f.images} onChange={set.setImages} onBusy={setUploading} error={touched ? form.errors.images : null} />
           <Field label="Title" htmlFor="mkt-offer-title" error={touched ? form.errors.title : null} hint={`${f.title.length}/${TITLE_MAX}`}>
             <TextInput id="mkt-offer-title" value={f.title} onChange={set.setTitle} maxLength={TITLE_MAX} invalid={touched && Boolean(form.errors.title)} placeholder="Instagram brand kit (30 templates)" />
           </Field>
@@ -333,63 +336,6 @@ function StockField({ limited, stock, onLimited, onStock }: { limited: boolean; 
     <div className="divide-y divide-white/[0.06] rounded-2xl bg-[#0f1422] px-4">
       <Toggle label="Limited quantity" hint={limited ? "It sells out when these are gone." : "No limit. Good for digital items."} checked={limited} onChange={onLimited} />
       {limited ? <Stepper label="How many" value={stock} min={0} max={9999} onChange={onStock} /> : null}
-    </div>
-  );
-}
-
-/** Picture upload with a preview. Uploads straight away, so saving stays quick. */
-function ImageField({ url, type, onChange }: { url: string | null; type: ProductType; onChange: (url: string | null) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const pick = async (file: File | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) return setError("Choose a picture (JPG, PNG or WebP).");
-    if (file.size > IMAGE_MAX_BYTES) return setError("That picture is over 5 MB. Choose a smaller one.");
-    setBusy(true);
-    setError(null);
-    try {
-      onChange(await marketApi.uploadImage(file));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t upload it. Try again.");
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  };
-
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-white/90">Picture</p>
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          disabled={busy}
-          aria-label={url ? "Change picture" : "Add a picture"}
-          className="relative h-24 w-32 shrink-0 overflow-hidden rounded-2xl border border-dashed border-white/15 transition hover:border-primary/60 disabled:opacity-60"
-        >
-          {url ? (
-            <OfferCover imageUrl={url} type={type} className="h-full w-full" />
-          ) : (
-            <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-white/50">
-              <ImagePlus className="h-6 w-6" aria-hidden />
-              <span className="text-xs font-semibold">{busy ? "Uploading…" : "Add picture"}</span>
-            </span>
-          )}
-        </button>
-        <div className="space-y-1 text-[13px] text-white/50">
-          <p>A clear, bright picture sells better. 4:3 works best, up to 5 MB.</p>
-          {url ? (
-            <button type="button" onClick={() => onChange(null)} className="min-h-9 font-semibold text-white/70 underline underline-offset-4 hover:text-white">
-              Remove picture
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
-      <ErrorText>{error}</ErrorText>
     </div>
   );
 }

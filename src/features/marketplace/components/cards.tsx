@@ -7,15 +7,21 @@ import { Pill } from "./ui";
 /** How offers, stores and orders look in lists: picture, store mark, cards, rows, skeletons. */
 
 const TYPE_ICON: Record<ProductType, LucideIcon> = { digital: Download, service: Sparkles, physical: Package };
+/** No photo: the type's colour from the shoppers band (violet, mauve, plum), a deep field with a solid chip. */
+const TYPE_TINT: Record<ProductType, { field: string; chip: string }> = {
+  digital: { field: "bg-[#2a2462]", chip: "bg-primary" },
+  service: { field: "bg-[#3a2c40]", chip: "bg-[#9f7f9d]" },
+  physical: { field: "bg-[#33233b]", chip: "bg-[#6e4a73]" },
+};
 const TILE = {
   sm: { box: "h-9 w-9 rounded-lg", icon: "h-5 w-5" },
-  md: { box: "h-16 w-16 rounded-2xl", icon: "h-8 w-8" },
+  md: { box: "h-14 w-14 rounded-2xl sm:h-16 sm:w-16 sm:rounded-[20px]", icon: "h-6 w-6 sm:h-7 sm:w-7" },
   lg: { box: "h-20 w-20 rounded-3xl", icon: "h-10 w-10" },
 } as const;
 
 /**
- * An offer's picture, or a plain tile with its type's icon when it has none.
- * Pictures load lazily unless `priority` (the one big picture on a page).
+ * An offer's photo, or a tile in its type's colour when it has none.
+ * Photos load lazily unless `priority` (the one big photo on a page).
  */
 export function OfferCover({
   imageUrl,
@@ -37,12 +43,23 @@ export function OfferCover({
     );
   }
   const Icon = TYPE_ICON[type];
+  const tint = TYPE_TINT[type];
   return (
-    <span aria-hidden className={`${className} flex items-center justify-center bg-[#151a2e]`}>
-      <span className={`flex items-center justify-center bg-primary/15 ${TILE[size].box}`}>
-        <Icon className={`text-primary ${TILE[size].icon}`} strokeWidth={1.75} />
+    <span aria-hidden className={`${className} flex items-center justify-center ${tint.field}`}>
+      <span className={`flex items-center justify-center ${tint.chip} ${TILE[size].box}`}>
+        <Icon className={`text-white ${TILE[size].icon}`} strokeWidth={1.75} />
       </span>
     </span>
+  );
+}
+
+/** A faint inner edge so dark photos don't melt into the page; brand violet on hover. */
+export function PhotoEdge({ rounded = "rounded-[22px]", hover = true }: { rounded?: string; hover?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`pointer-events-none absolute inset-0 ${rounded} ring-1 ring-inset ring-white/[0.08] transition duration-200 ${hover ? "group-hover:ring-[1.5px] group-hover:ring-primary/70" : ""}`}
+    />
   );
 }
 
@@ -65,7 +82,7 @@ export function StoreMark({ store, size = "h-9 w-9 text-xs" }: { store: Pick<Sto
   );
 }
 
-/** One offer in a grid: picture, title, store and price. */
+/** One offer in a grid: the photo is the card; title, store and price sit under it on the page. */
 export function OfferCard({ offer, showStore = true }: { offer: OfferCardData; showStore?: boolean }) {
   const soldOut = offer.stock === 0;
   return (
@@ -73,15 +90,16 @@ export function OfferCard({ offer, showStore = true }: { offer: OfferCardData; s
       href={`/marketplace/offers/${encodeURIComponent(offer.id)}`}
       className="group block touch-manipulation rounded-[22px] outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 focus-visible:ring-offset-[#0b1020]"
     >
-      <div className="relative overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#161c2b]">
+      <div className="relative overflow-hidden rounded-[22px] bg-[#161c2b] transition duration-150 group-active:scale-[0.985] motion-reduce:transform-none">
         <OfferCover imageUrl={offer.imageUrl} type={offer.type} className="aspect-[4/3] w-full transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
-        <span className="absolute left-3 top-3 rounded-full bg-[#0b1020]/85 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white/85">{TYPE_LABEL[offer.type]}</span>
-        {soldOut ? <span className="absolute right-3 top-3 rounded-full bg-[#f5313b] px-2.5 py-1 text-[11px] font-semibold text-white">Sold out</span> : null}
+        <PhotoEdge />
+        <span className="absolute left-2.5 top-2.5 rounded-full bg-[#0b1020]/85 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-white/90">{TYPE_LABEL[offer.type]}</span>
+        {soldOut ? <span className="absolute right-2.5 top-2.5 rounded-full bg-[#f5313b] px-2.5 py-1 text-[11px] font-bold text-white">Sold out</span> : null}
       </div>
-      <div className="space-y-1 px-1 pt-3">
+      <div className="px-0.5 pt-3">
         <p className="line-clamp-2 text-[15px] font-semibold leading-snug text-white">{offer.title}</p>
-        {showStore ? <p className="truncate text-[13px] text-white/50">{offer.store.name}</p> : null}
-        <p className={`text-[15px] font-bold tabular-nums ${soldOut ? "text-white/40" : "text-white"}`}>{formatMinor(offer.priceMinor, offer.currency)}</p>
+        {showStore ? <p className="mt-0.5 truncate text-[13px] text-white/50">{offer.store.name}</p> : null}
+        <p className={`mt-1 text-[15px] font-extrabold tabular-nums ${soldOut ? "text-white/40" : "text-white"}`}>{formatMinor(offer.priceMinor, offer.currency)}</p>
       </div>
     </Link>
   );

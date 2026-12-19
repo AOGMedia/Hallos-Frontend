@@ -10,7 +10,8 @@ import { MarketApiError, marketApi, marketKeys, useOffer } from "../api";
 import { BLOCK_TEXT, TYPE_LABEL, formatMinor, newIdempotencyKey, paymentReturn, signInAndReturn, withoutPaymentParams } from "../lib";
 import { OfferCover, StoreMark } from "../components/cards";
 import { MarketGate, QueryFailed } from "../components/states";
-import { ErrorText, LinkButton, NoticeBar, PrimaryButton, Sheet, ShareButton, Stepper, success, tap, type Notice } from "../components/ui";
+import { OfferGallery } from "./Gallery";
+import { ErrorText, LinkButton, NoticeBar, PrimaryButton, Sheet, Stepper, success, tap, type Notice } from "../components/ui";
 import type { CheckoutResult, Currency, MarketConfig, OfferPage as OfferData, Order, PayMethod, ProductType } from "../types";
 
 /** One offer and buying it: the page, the buy bar, the checkout sheet, the card checkout return. */
@@ -114,7 +115,7 @@ function OfferDetail({ id, config }: { id: string; config: MarketConfig }) {
   return (
     <>
       <NoticeBar notice={notice} />
-      <OfferColumns hero={<OfferHero offer={offer} />}>
+      <OfferColumns hero={<OfferGallery offer={offer} />}>
         <OfferHeading offer={offer} />
         <DesktopBuy offer={offer} onBuy={startBuying} />
         <StoreLink offer={offer} />
@@ -151,17 +152,6 @@ function OfferColumns({ hero, children }: { hero: ReactNode; children: ReactNode
     <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
       <div className="lg:sticky lg:top-24">{hero}</div>
       <div>{children}</div>
-    </div>
-  );
-}
-
-function OfferHero({ offer }: { offer: OfferData }) {
-  return (
-    <div className="relative overflow-hidden rounded-3xl border border-white/[0.06] bg-[#161c2b]">
-      <OfferCover imageUrl={offer.imageUrl} type={offer.type} priority size="lg" className="aspect-[4/3] w-full sm:aspect-[16/10] lg:aspect-[4/3]" />
-      <div className="absolute right-3 top-3">
-        <ShareButton title={offer.title} label="Share this offer" className="bg-[#0b1020]/85 hover:bg-[#0b1020]" />
-      </div>
     </div>
   );
 }

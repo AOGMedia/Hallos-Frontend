@@ -33,7 +33,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 export function MarketplaceBrowse() {
   return (
-    <MarketGate shell="public" back="/dashboard" wide>
+    <MarketGate shell="public" back="/dashboard" wide backdrop>
       {(config) => <Browse config={config} />}
     </MarketGate>
   );
@@ -57,7 +57,8 @@ function Browse({ config }: { config: MarketConfig }) {
         <SearchField value={text} onChange={setText} />
         <Chips label="Type" value={type} options={TYPES} onChange={setType} />
       </div>
-      <section aria-label="Offers" aria-busy={list.isFetching || undefined}>
+      <section aria-labelledby="mkt-offers" aria-busy={list.isFetching || undefined}>
+        <OffersHeading q={q} type={type} total={list.data?.pagination.total} />
         {list.isLoading ? (
           <OfferGridSkeleton />
         ) : list.isError && !list.data ? (
@@ -73,6 +74,23 @@ function Browse({ config }: { config: MarketConfig }) {
         )}
       </section>
     </>
+  );
+}
+
+/** "All offers · 24 offers", or what the search and type chip narrowed it to. */
+function OffersHeading({ q, type, total }: { q: string; type: ProductType | null; total: number | undefined }) {
+  const title = q ? `Results for “${q}”` : type ? (TYPES.find((t) => t.value === type)?.label ?? "Offers") : "All offers";
+  return (
+    <div className="mb-4 flex items-baseline justify-between gap-4">
+      <h2 id="mkt-offers" className="min-w-0 truncate text-[19px] font-bold tracking-tight">
+        {title}
+      </h2>
+      {total ? (
+        <p className="shrink-0 text-[13px] tabular-nums text-white/45">
+          {total} {total === 1 ? "offer" : "offers"}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

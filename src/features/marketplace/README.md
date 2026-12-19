@@ -75,18 +75,19 @@ Card checkout returns to `/marketplace/offers/:id?payment=done&reference=...` (o
 | PATCH | `/vendor` | `{ displayName?, store?: { name?, description?, logoUrl?, active? } }` |
 | POST | `/vendor/onboarding` | `{ returnUrl }` → `{ url }` when `vendor.payouts.action === "onboard"` (only if the gateway needs it) |
 | GET | `/vendor/offers` | `{ items: Offer[] }` |
-| POST | `/vendor/offers` | `OfferInput` → `Offer` |
+| POST | `/vendor/offers` | `OfferInput` → `Offer`. `images` is up to 5 uploaded URLs, cover first; `active: true` with no images is a 422. |
 | PATCH | `/vendor/offers/:id` | `Partial<OfferInput>` → `Offer` |
 | DELETE | `/vendor/offers/:id` | 204. Offers with orders are only switched off. |
 | GET | `/vendor/orders` | `{ items: Order[] }` (paid and later) |
 | PATCH | `/vendor/orders/:id/fulfillment` | `{ state, note? }` paid orders only |
 | GET | `/vendor/earnings` | `Earnings`: totals and recent wallet credits |
-| POST | `/uploads/image` | multipart `image` → `{ url }` |
+| POST | `/uploads/image` | multipart `image` → `{ url }`. The website shrinks photos to 1600 px (WebP, or JPEG) before sending, so files are normally under 500 KB; reject anything over 5 MB. |
 
 ## Rules the website relies on
 
 - Sellers apply; staff approve, reject or suspend. Only approved sellers can publish offers. Suspending a seller switches their offers off.
 - A seller can't buy their own offer.
+- Photos: `Offer.images` / `OfferPage.images` hold every photo in order (max 5); `imageUrl` on cards and orders is always `images[0]` or null. A published offer needs at least one photo.
 - Stock: `null` means unlimited. Checkout holds stock; a failed or abandoned card payment gives it back.
 - Orders above the review threshold wait for staff (`review`) before payment.
 - The seller's net (`grossMinor - commissionMinor`) is credited to their Hallos wallet once the payment is confirmed. They withdraw with the normal wallet withdrawal.

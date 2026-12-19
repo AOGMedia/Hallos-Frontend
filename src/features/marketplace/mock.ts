@@ -27,7 +27,7 @@ import type {
  * people unless that flag is set.
  */
 
-const STORAGE_KEY = "hallos.marketplace.mock.v1";
+const STORAGE_KEY = "hallos.marketplace.mock.v2";
 const APPROVE_AFTER_MS = 6000;
 const REVIEW_ABOVE_MINOR: Record<Currency, number> = { NGN: 50_000_000, USD: 500_000 };
 const COMMISSION_PERCENT = 10;
@@ -61,7 +61,7 @@ function seed(): State {
     { slug: "codecraft", name: "CodeCraft", logoUrl: null, description: "Starter kits and code reviews for new developers.", country: "US", offerCount: 0, createdAt: daysAgo(25), active: true, mine: false },
   ];
   const o = (id: string, storeSlug: string, title: string, type: Offer["type"], priceMinor: number, currency: Currency, stock: number | null, description: string, sold: number): MockOffer => ({
-    id, storeSlug, title, type, priceMinor, currency, stock, description, sold, imageUrl: null, active: true,
+    id, storeSlug, title, type, priceMinor, currency, stock, description, sold, imageUrl: null, images: [], active: true,
     store: { slug: storeSlug, name: stores.find((s) => s.slug === storeSlug)!.name, logoUrl: null },
     createdAt: daysAgo(20), updatedAt: daysAgo(3),
   });
@@ -219,6 +219,7 @@ export const mockBackend: MarketBackend = {
       const reason = st.mine ? "own_offer" : !st.active ? "store_closed" : x.stock === 0 ? "sold_out" : !x.active ? "unavailable" : null;
       return {
         ...card(x),
+        images: x.images,
         description: x.description,
         store: publicStore(st),
         purchase: { canBuy: !reason, reason, maxQuantity: x.type === "physical" ? Math.min(10, x.stock ?? 10) : 1 },
@@ -340,8 +341,9 @@ export const mockBackend: MarketBackend = {
       const s = state();
       if (!s.vendor) return fail(404, "You don’t have a store yet.");
       if (input.active && s.vendor.status !== "approved") return fail(403, "You can publish once your store is approved. Save it as a draft for now.");
+      if (input.active && !input.images.length) return fail(422, "Add at least one photo to publish.");
       const store = s.stores.find((x) => x.slug === s.vendor!.slug)!;
-      const offer: MockOffer = { ...input, id: nextId("of"), storeSlug: store.slug, store: { slug: store.slug, name: store.name, logoUrl: store.logoUrl }, sold: 0, createdAt: now(), updatedAt: now() };
+      const offer: MockOffer = { ...input, imageUrl: input.images[0] ?? null, id: nextId("of"), storeSlug: store.slug, store: { slug: store.slug, name: store.name, logoUrl: store.logoUrl }, sold: 0, createdAt: now(), updatedAt: now() };
       s.offers.push(offer);
       store.offerCount = s.offers.filter((x) => x.storeSlug === store.slug && x.active).length;
       if (input.active && !s.orders.some((o) => o.store.slug === store.slug)) seedMySales(store.slug, store.name);
@@ -354,7 +356,9 @@ export const mockBackend: MarketBackend = {
       const s = state();
       const offer = s.offers.find((x) => x.id === offerId && x.storeSlug === s.vendor?.slug) ?? fail(404, "This offer isn’t yours.");
       if (input.active && s.vendor?.status !== "approved") return fail(403, "You can publish once your store is approved.");
-      Object.assign(offer, input, { updatedAt: now() });
+      const images = input.images ?? offer.images;
+      if ((input.active ?? offer.active) && !images.length) return fail(422, "Add at least one photo to publish.");
+      Object.assign(offer, input, { images, imageUrl: images[0] ?? null, updatedAt: now() });
       const store = s.stores.find((x) => x.slug === offer.storeSlug)!;
       store.offerCount = s.offers.filter((x) => x.storeSlug === store.slug && x.active).length;
       save();
