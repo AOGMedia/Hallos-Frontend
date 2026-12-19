@@ -8,7 +8,7 @@ import { QuizApiError, type Currency } from "../../api";
 import { formatMoney } from "../../lib/draft";
 import { tap, success } from "../../lib/haptics";
 import { roomApi, type GiftCatalogue, type QuizGift } from "../api";
-import { useRoomStore } from "../store";
+import { useRoom, useRoomStore } from "../store";
 
 const CURRENCIES: Currency[] = ["NGN", "USD"];
 
@@ -164,21 +164,32 @@ const LOOKS: Record<string, { emoji: string; animation: string; name: string }> 
   crown: { emoji: "👑", animation: "crown", name: "Crown" },
 };
 
-/** Plays each gift that arrives, one after another, over the stage. */
-export const QuizGiftOverlay = memo(function QuizGiftOverlay({ myId }: { myId: number }) {
+/** Plays each gift that arrives, one after another, over the stage: gifts to the host, and the host's gifts to players. */
+export const QuizGiftOverlay = memo(function QuizGiftOverlay({ myId, fixed = false }: { myId: number; fixed?: boolean }) {
   const store = useRoomStore();
   const [queue, setQueue] = useState<ShowingGift[]>([]);
   const mine = useRef(myId);
   mine.current = myId;
+  const short = useRef("MP");
+  short.current = useRoom((s) => s.pointsShort) || "MP";
 
   useEffect(
     () =>
       store.onEvent((event) => {
         if (event.type !== "gift") return;
-        const look = LOOKS[String(event.code)] ?? LOOKS.spark;
         const from = event.from as { id?: number; name?: string } | undefined;
+        const to = event.to as { id?: number; name?: string } | undefined;
         const who = from?.id === mine.current ? "You" : from?.name || "Someone";
-        const line = `${who} sent the host a ${look.name}`;
+        // The host's own amount: a gift box with the points.
+        const points = typeof event.points === "number" ? event.points : null;
+        const own = event.code === "custom" && points !== null;
+        const look = own ? { emoji: "🎁", animation: "bounce", name: `${points.toLocaleString("en-US")} ${short.current}` } : LOOKS[String(event.code)] ?? LOOKS.spark;
+        const what = own ? look.name : `a ${look.name}`;
+        const line = !to
+          ? `${who} sent the host ${what}`
+          : to.id === mine.current
+            ? `${who} sent you ${what}! It's in your wallet`
+            : `${who} sent ${to.name || "a player"} ${what}`;
         setQueue((q) => [...q, { id: String(event.giftId ?? event.seq), emoji: look.emoji, animation: look.animation, line }].slice(-8));
       }),
     [store],
@@ -188,7 +199,7 @@ export const QuizGiftOverlay = memo(function QuizGiftOverlay({ myId }: { myId: n
   const current = queue[0];
   if (!current) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center overflow-hidden" aria-live="polite">
+    <div className={`pointer-events-none ${fixed ? "fixed" : "absolute"} inset-0 z-40 flex items-center justify-center overflow-hidden`} aria-live="polite">
       <GiftBurst key={current.id} gift={current} onDone={done} />
     </div>
   );

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { Crown, Loader2, Share2, Trophy } from "lucide-react";
+import { Crown, Gift, Loader2, Share2, Trophy } from "lucide-react";
 import { resolveAvatarUrl } from "@/components/ui/Avatar";
 import { tap } from "../../lib/haptics";
 import { ordinal } from "../../lib/draft";
@@ -12,6 +12,9 @@ import { EmptyScene } from "../../components/EmptyScene";
 import { SCORE_SHORT } from "../score";
 import { HostPayout, MyPrize, PrizeChip } from "./Prizes";
 import { RecordingsPanel } from "./Recordings";
+import { GiftPlayersSheet } from "./GiftPlayers";
+import { QuizGiftOverlay } from "./Gifts";
+import { ArenaCard, ArenaHeading, mainButton, quietButton } from "./ArenaSheet";
 import { ArenaPanel, ArenaRow } from "../../components/Arena";
 
 /** Loaded only when someone taps Share. */
@@ -27,6 +30,8 @@ export function Results({ id, myId, isHost = false }: { id: string; myId: number
   const [sharing, setSharing] = useState(false);
   /** We stopped checking for the prizes (they're still on their way, just not watched here). */
   const [gaveUp, setGaveUp] = useState(false);
+  /** The host's gift sheet: who starts ticked (null: closed). */
+  const [gifting, setGifting] = useState<number[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,8 +169,39 @@ export function Results({ id, myId, isHost = false }: { id: string; myId: number
             <Stat label="Accuracy" value={accuracy === null ? "None" : `${accuracy}%`} />
           </dl>
           <MyPrize prizes={prizes} short={data.pointsShort} gaveUp={gaveUp} />
+          {data.giftsFromHost ? (
+            <p data-testid="gifts-from-host" className="mt-3 flex items-center gap-2 rounded-2xl bg-black/20 px-3 py-2.5 text-sm font-semibold">
+              <Gift className="h-4 w-4 shrink-0 text-[#ffc531]" aria-hidden />
+              <span>
+                The host gifted you{" "}
+                <span className="text-[#ffc531]">
+                  {data.giftsFromHost.received.toLocaleString("en-US", { maximumFractionDigits: 2 })} {data.pointsShort}
+                </span>
+                . It&apos;s in your wallet.
+              </span>
+            </p>
+          ) : null}
         </section>
       ) : null}
+
+      {isHost && data.people.length ? (
+        <ArenaCard testId="reward-players">
+          <ArenaHeading tag="Say thank you" title="Reward your" accent="Top Players" note="Send a gift or your own amount, paid from your wallet." />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" data-testid="reward-choose" onClick={() => { tap(); setGifting([]); }} className={quietButton}>
+              Choose players
+            </button>
+            <button type="button" data-testid="reward-top3" onClick={() => { tap(); setGifting(data.people.slice(0, 3).map((p) => p.userId)); }} className={mainButton}>
+              <Gift className="h-5 w-5" aria-hidden /> {data.people.length >= 3 ? "Gift the top 3" : data.people.length === 1 ? "Gift the winner" : `Gift the top ${data.people.length}`}
+            </button>
+          </div>
+        </ArenaCard>
+      ) : null}
+      {isHost ? (
+        <GiftPlayersSheet id={id} open={gifting !== null} onClose={() => setGifting(null)} players={data.people} preselect={gifting ?? []} />
+      ) : (
+        <QuizGiftOverlay myId={myId} fixed />
+      )}
 
       <HostPayout prizes={prizes} gaveUp={gaveUp} />
       {isHost ? <RecordingsPanel id={id} /> : null}
