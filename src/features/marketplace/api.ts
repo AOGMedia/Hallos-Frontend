@@ -2,6 +2,7 @@ import { isAxiosError } from "axios";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { friendlyErrorMessage } from "@/features/network/friendlyError";
+import { MARKET_MOCK, MARKET_ON } from "./flags";
 import type {
   ApplyInput,
   CheckoutResult,
@@ -29,9 +30,7 @@ import type {
  * separate chunk that's never downloaded unless that flag is set.
  */
 
-export const MARKET_MOCK = process.env.NEXT_PUBLIC_MARKETPLACE_MOCK === "1";
-/** Off unless switched on for this build: no requests, no menu entries. */
-export const MARKET_ON = MARKET_MOCK || process.env.NEXT_PUBLIC_MARKETPLACE === "on";
+export { MARKET_MOCK, MARKET_ON };
 
 /** What the server said was wrong, ready to show. */
 export class MarketApiError extends Error {

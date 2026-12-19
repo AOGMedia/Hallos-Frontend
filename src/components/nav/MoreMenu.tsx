@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CalendarDays, ChevronDown, GraduationCap, LayoutGrid, Newspaper, Radio } from "lucide-react";
+import { CalendarDays, ChevronDown, GraduationCap, LayoutGrid, Newspaper, Radio, ShoppingBag } from "lucide-react";
+import { useMarketEnabled } from "@/features/marketplace/api";
 import { NAV_PANEL_CARD, NavMegaPanel, type NavPanelFeature, type NavPanelLink } from "./NavMegaPanel";
 
 /** Everything under the dashboard's "More" menu. Add new destinations here. */
@@ -34,6 +35,13 @@ export const MORE_LINKS: NavPanelLink[] = [
   },
 ];
 
+const MARKETPLACE_LINK: NavPanelLink = {
+  label: "Marketplace",
+  description: "Buy from creators, or open your own store",
+  href: "/marketplace",
+  icon: ShoppingBag,
+};
+
 /** Brand gradient label and icon chip, so "More" reads as a feature, not plain text. */
 const GRADIENT_LABEL = "bg-gradient-to-r from-primary to-accent-cyan bg-clip-text font-semibold text-transparent";
 const ICON_CHIP =
@@ -57,6 +65,9 @@ export function MoreMenu({ variant }: { variant: "mobile" | "desktop" }) {
   const [mounted, setMounted] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
+  // Shown only while the marketplace is on (same check and cached config as the sidebar).
+  const marketplace = useMarketEnabled();
+  const links = marketplace ? [MORE_LINKS[0], MARKETPLACE_LINK, ...MORE_LINKS.slice(1)] : MORE_LINKS;
 
   useEffect(() => setMounted(true), []);
 
@@ -137,7 +148,7 @@ export function MoreMenu({ variant }: { variant: "mobile" | "desktop" }) {
                       <span className="h-1 w-10 rounded-full bg-white/20" />
                     </div>
                     <div className="relative">
-                      <NavMegaPanel heading="More" links={MORE_LINKS} featured={MORE_FEATURE} onNavigate={close} stacked />
+                      <NavMegaPanel heading="More" links={links} featured={MORE_FEATURE} onNavigate={close} stacked />
                     </div>
                   </motion.div>
                 </div>
@@ -176,7 +187,7 @@ export function MoreMenu({ variant }: { variant: "mobile" | "desktop" }) {
             transition={{ duration: 0.18, ease: "easeOut" }}
             className={`absolute top-full right-0 z-50 mt-3 w-[min(680px,calc(100vw-2.5rem))] ${NAV_PANEL_CARD}`}
           >
-            <NavMegaPanel heading="More" links={MORE_LINKS} featured={MORE_FEATURE} onNavigate={close} wide />
+            <NavMegaPanel heading="More" links={links} featured={MORE_FEATURE} onNavigate={close} wide />
           </motion.div>
         )}
       </AnimatePresence>
