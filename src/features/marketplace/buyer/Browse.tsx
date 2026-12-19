@@ -1,0 +1,194 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Search, Store as StoreIcon, X } from "lucide-react";
+import { useSignedIn } from "@/hooks/useSignedIn";
+import { useBrowse, useStore } from "../api";
+import { dateLabel } from "../lib";
+import { OfferGrid, OfferGridSkeleton, StoreMark } from "../components/cards";
+import { EmptyScene, LoadFailed, MarketGate, QueryFailed } from "../components/states";
+import { Chips, LinkButton, SecondaryButton, ShareButton } from "../components/ui";
+import type { MarketConfig, ProductType, Store } from "../types";
+
+/** The public side: browsing everything, and one store's shelf. */
+
+const TYPES: Array<{ value: ProductType | null; label: string }> = [
+  { value: null, label: "All" },
+  { value: "digital", label: "Digital" },
+  { value: "service", label: "Services" },
+  { value: "physical", label: "Physical" },
+];
+
+/** Waits until typing pauses, so a search isn't sent on every key. */
+function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+// ── /marketplace ───────────────────────────────────────────────────────────
+
+export function MarketplaceBrowse() {
+  return (
+    <MarketGate shell="public" back="/dashboard" wide>
+      {(config) => <Browse config={config} />}
+    </MarketGate>
+  );
+}
+
+function Browse({ config }: { config: MarketConfig }) {
+  const [text, setText] = useState("");
+  const [type, setType] = useState<ProductType | null>(null);
+  const q = useDebounced(text.trim(), 300);
+  const list = useBrowse({ ...(q ? { q } : {}), ...(type ? { type } : {}) });
+  const clear = () => {
+    setText("");
+    setType(null);
+  };
+
+  return (
+    <>
+      <BrowseHeader hasStore={Boolean(config.seller)} />
+      <div className="mb-7 space-y-3">
+        <SearchField value={text} onChange={setText} />
+        <Chips label="Type" value={type} options={TYPES} onChange={setType} />
+      </div>
+      <section aria-label="Offers" aria-busy={list.isFetching || undefined}>
+        {list.isLoading ? (
+          <OfferGridSkeleton />
+        ) : list.isError && !list.data ? (
+          <LoadFailed title="Couldn’t load the marketplace" error={list.error} retry={() => void list.refetch()} />
+        ) : list.data?.items.length ? (
+          <div className={`transition-opacity duration-200 ${list.isPlaceholderData ? "opacity-60" : ""}`}>
+            <OfferGrid offers={list.data.items} />
+          </div>
+        ) : q || type ? (
+          <EmptyScene kind="no-results" title="Nothing matches that" text="Try another word, or look at every type." action={<SecondaryButton onClick={clear}>Clear search</SecondaryButton>} />
+        ) : (
+          <EmptyScene kind="empty-shelf" title="Nothing for sale yet" text="New offers show up here as soon as stores publish them." />
+        )}
+      </section>
+    </>
+  );
+}
+
+function BrowseHeader({ hasStore }: { hasStore: boolean }) {
+  const signedIn = useSignedIn();
+  return (
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="max-w-xl space-y-1">
+        <h1 className="text-[28px] font-bold leading-tight">Marketplace</h1>
+        <p className="text-[15px] text-white/60">Templates, coaching, merch and more, from creators on Hallos.</p>
+      </div>
+      {signedIn ? (
+        <div className="flex gap-2">
+          <LinkButton href="/dashboard/orders" tone="secondary" className="min-h-11 px-4 text-sm">
+            Your orders
+          </LinkButton>
+          <LinkButton href="/dashboard/store" className="min-h-11 px-4 text-sm">
+            <StoreIcon className="h-4 w-4" aria-hidden />
+            {hasStore ? "Your store" : "Start selling"}
+          </LinkButton>
+        </div>
+      ) : null}
+    </header>
+  );
+}
+
+function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="relative block">
+      <span className="sr-only">Search the marketplace</span>
+      <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/40" aria-hidden />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Search offers and stores"
+        enterKeyHint="search"
+        autoComplete="off"
+        className="min-h-[52px] w-full rounded-2xl border border-white/10 bg-[#0f1422] pl-12 pr-12 text-[15px] text-white outline-none transition placeholder:text-white/35 focus:border-primary focus:ring-2 focus:ring-primary/30 [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Clear search"
+          className="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      ) : null}
+    </label>
+  );
+}
+
+// ── /marketplace/stores/[slug] ─────────────────────────────────────────────
+
+export function StorePage({ slug }: { slug: string }) {
+  return (
+    <MarketGate shell="public" wide>
+      {() => <StoreShelf slug={slug} />}
+    </MarketGate>
+  );
+}
+
+function StoreShelf({ slug }: { slug: string }) {
+  const query = useStore(slug);
+  if (query.isLoading) return <StoreSkeleton />;
+  if (!query.data) {
+    return (
+      <QueryFailed
+        error={query.error}
+        retry={() => void query.refetch()}
+        failTitle="Couldn’t load this store"
+        missing={{ title: "This store isn’t available", text: "It may have closed, or the link has a typo.", href: "/marketplace", cta: "Browse the marketplace" }}
+      />
+    );
+  }
+  const { store, offers } = query.data;
+  return (
+    <>
+      <StoreHeader store={store} />
+      {offers.length ? (
+        <OfferGrid offers={offers} showStore={false} />
+      ) : (
+        <EmptyScene kind="empty-shelf" title="Nothing listed right now" text="This store hasn’t published anything yet. Check back soon." />
+      )}
+    </>
+  );
+}
+
+function StoreHeader({ store }: { store: Store }) {
+  return (
+    <header className="mb-8 flex items-start gap-4">
+      <StoreMark store={store} size="h-16 w-16 text-lg" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <h1 className="text-[26px] font-bold leading-tight">{store.name}</h1>
+        <p className="text-[13px] text-white/50">
+          {store.offerCount} {store.offerCount === 1 ? "offer" : "offers"} · On Hallos since {dateLabel(store.createdAt)}
+        </p>
+        {store.description ? <p className="max-w-2xl pt-1 text-[15px] leading-relaxed text-white/70">{store.description}</p> : null}
+      </div>
+      <ShareButton title={store.name} label="Share this store" />
+    </header>
+  );
+}
+
+function StoreSkeleton() {
+  return (
+    <>
+      <div className="mb-8 flex items-center gap-4" aria-busy="true">
+        <div className="h-16 w-16 animate-pulse rounded-full bg-white/[0.06]" />
+        <div className="flex-1 space-y-2">
+          <div className="h-6 w-1/3 animate-pulse rounded-lg bg-white/[0.06]" />
+          <div className="h-4 w-1/2 animate-pulse rounded-lg bg-white/[0.06]" />
+        </div>
+      </div>
+      <OfferGridSkeleton count={4} />
+    </>
+  );
+}

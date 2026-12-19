@@ -67,6 +67,9 @@ export function QuickActionsButton({ onFeedback }: { onFeedback: () => void }) {
     },
   ];
 
+  // Screens with their own pinned bottom bar (the marketplace offer editor) keep the corner clear.
+  if (pathname && /^\/dashboard\/store\/offers\/[^/]+/.test(pathname)) return null;
+
   const choose = (action: QuickAction) => {
     tap();
     setOpen(false);

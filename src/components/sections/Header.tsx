@@ -84,10 +84,11 @@ export function Header() {
   const isQuizRoute = pathname === "/quiz-classes" || pathname.startsWith("/quiz-classes/");
   const isBlogRoute = pathname.startsWith("/blog");
   const isEventsRoute = pathname.startsWith("/events");
+  const isMarketRoute = pathname === "/marketplace" || pathname.startsWith("/marketplace/");
 
   // Signed-in people get the app's own navigation (a Back bar on these pages),
   // not the visitor menu with Log In / Sign Up.
-  if (isAuthRoute || ((isCourseRoute || isBlogRoute || isEventsRoute || isQuizRoute) && signedIn)) {
+  if (isAuthRoute || ((isCourseRoute || isBlogRoute || isEventsRoute || isQuizRoute || isMarketRoute) && signedIn)) {
     return null;
   }
   return (

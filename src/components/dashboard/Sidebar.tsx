@@ -16,8 +16,12 @@ import {
   Users,
   Bell,
   Trophy,
+  ShoppingBag,
+  Store,
+  Receipt,
 } from "lucide-react";
 import { useCanHostQuizClasses } from "@/features/quiz-classes/hooks";
+import { useMarketEnabled } from "@/features/marketplace/api";
 import Image from "next/image";
 import Badge from "@/components/comingSoon/Badge";
 import Link from "next/link";
@@ -75,6 +79,8 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const canHostQuizClasses = useCanHostQuizClasses();
+  // Off (and never asked for) unless the marketplace is switched on for this build.
+  const marketplace = useMarketEnabled();
 
   // Handle escape key to close mobile sidebar
   useEffect(() => {
@@ -126,12 +132,19 @@ export function Sidebar({
       comingSoon: false,
       hasHubBadge: true,
     },
+    ...(marketplace ? [{ name: "Marketplace", icon: ShoppingBag, href: "/marketplace" }] : []),
   ];
 
   const defaultUserMenuItems: MenuItem[] = [
     { name: "Agencies", icon: Building2, href: "/dashboard/agency" },
     { name: "Wallet", icon: Wallet, href: "/dashboard/wallet" },
     ...(canHostQuizClasses ? [{ name: "Quiz classes", icon: Trophy, href: "/dashboard/quiz-classes" }] : []),
+    ...(marketplace
+      ? [
+          { name: "Your store", icon: Store, href: "/dashboard/store" },
+          { name: "Your orders", icon: Receipt, href: "/dashboard/orders" },
+        ]
+      : []),
   ];
   
   const defaultSettingsMenuItems: MenuItem[] = [
