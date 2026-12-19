@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Image from "next/image";
 import { MemberBackBar } from "@/components/nav/MemberBackBar";
 import { EmptyState, type EmptyStateProps } from "@/features/quiz-classes/components/EmptyScene";
 import { MARKET_ON, useMarketConfig } from "../api";
@@ -204,15 +205,59 @@ export function QueryFailed({ error, missing, retry, failTitle }: { error: unkno
   return status === 404 || status === 403 ? <NotFound {...missing} /> : <LoadFailed layout="page" title={failTitle} error={error} retry={retry} />;
 }
 
+/** Before launch: the shoppers band, then what's coming. */
 export function MarketClosed() {
   return (
-    <EmptyScene
-      layout="page"
-      heading="h1"
-      kind="closed"
-      title="The marketplace isn’t open yet"
-      text="Soon you’ll be able to buy from creators on Hallos and open your own store. We’ll let you know."
-      action={<LinkButton href="/dashboard">Back to Hallos</LinkButton>}
-    />
+    <div className="pb-6">
+      <MarketHero />
+      <div className="mx-auto max-w-md text-center">
+        <h1 className="text-[24px] font-semibold leading-tight tracking-tight text-white sm:text-[28px]">The marketplace isn’t open yet</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-white/60">Soon you’ll be able to buy from creators on Hallos and open your own store. We’ll let you know.</p>
+        <div className="mt-7 flex justify-center [&>*]:w-full sm:[&>*]:w-auto">
+          <LinkButton href="/dashboard">Back to Hallos</LinkButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const HERO_IMAGES = {
+  pair: "https://res.cloudinary.com/dblsgkbk4/image/upload/v1797692066/image_20_djdljo.png",
+  centre: "https://res.cloudinary.com/dblsgkbk4/image/upload/v1797692130/c33ebab4a154bad8af9715cb91259180_1_ftb2k9.png",
+  side: "https://res.cloudinary.com/dblsgkbk4/image/upload/v1797692131/image_19_kccm8o.png",
+};
+
+/**
+ * The shoppers band from the design: three flat panels, the middle shopper's
+ * head rising above the card. Decorative, so hidden from screen readers.
+ * The pop-out layer starts above the card (the top padding) and is clipped
+ * only at the card's bottom edge.
+ */
+export function MarketHero() {
+  return (
+    <div aria-hidden className="relative mb-7 pt-6 sm:pt-10">
+      <div className="grid h-[190px] grid-cols-[1fr_1.3fr_1fr] overflow-hidden rounded-[24px] sm:h-[280px] sm:rounded-[36px] lg:h-[330px] lg:rounded-[44px]">
+        <div className="relative bg-primary">
+          <div className="absolute inset-x-0 bottom-0 top-[16%]">
+            <Image src={HERO_IMAGES.pair} alt="" fill sizes="(min-width: 1024px) 350px, 30vw" className="object-cover object-top" />
+          </div>
+        </div>
+        <div className="bg-[#9f7f9d]" />
+        <div className="relative bg-[#6e4a73]">
+          <Image src={HERO_IMAGES.side} alt="" fill sizes="(min-width: 1024px) 350px, 30vw" className="object-cover object-[70%_top] sm:object-top" />
+        </div>
+      </div>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <Image
+          src={HERO_IMAGES.centre}
+          alt=""
+          width={607}
+          height={607}
+          priority
+          sizes="(min-width: 1024px) 560px, 60vw"
+          className="absolute left-1/2 top-0 h-[150%] w-auto max-w-none -translate-x-1/2 -translate-y-[13%]"
+        />
+      </div>
+    </div>
   );
 }

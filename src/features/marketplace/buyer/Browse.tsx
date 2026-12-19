@@ -6,7 +6,7 @@ import { useSignedIn } from "@/hooks/useSignedIn";
 import { useBrowse, useStore } from "../api";
 import { dateLabel } from "../lib";
 import { OfferGrid, OfferGridSkeleton, StoreMark } from "../components/cards";
-import { EmptyScene, LoadFailed, MarketGate, QueryFailed } from "../components/states";
+import { EmptyScene, LoadFailed, MarketGate, MarketHero, QueryFailed } from "../components/states";
 import { Chips, LinkButton, SecondaryButton, ShareButton } from "../components/ui";
 import type { MarketConfig, ProductType, Store } from "../types";
 
@@ -51,6 +51,7 @@ function Browse({ config }: { config: MarketConfig }) {
 
   return (
     <>
+      <MarketHero />
       <BrowseHeader hasStore={Boolean(config.seller)} />
       <div className="mb-7 space-y-3">
         <SearchField value={text} onChange={setText} />
