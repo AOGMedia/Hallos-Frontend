@@ -163,6 +163,8 @@ export interface Results extends Leaderboard {
   pointsShort: string;
   /** Older servers don't send it. */
   prizes?: Prizes;
+  /** The gifts the host sent me (points sent, and my share received). Null when none. */
+  giftsFromHost?: { count: number; points: number; received: number } | null;
 }
 
 export type PrizeKind = "position" | "per_correct" | "team_pool" | "leftover" | "fees";
@@ -223,6 +225,20 @@ export interface GiftCatalogue {
   pointsShort: string;
   canGift: boolean;
   received?: Array<{ currency: Currency; count: number; amount: number }>;
+  /** Hosts only (older servers don't send these): gifting players. */
+  canGiftPlayers?: boolean;
+  /** The share of a gift the player receives; the rest is Hallos's fee. */
+  playerSharePercent?: number;
+  customMinPoints?: number;
+  customMaxPoints?: number;
+  /** What the host has already gifted each player, in points. */
+  given?: Array<{ userId: number; count: number; points: number }>;
+}
+
+export interface SentGift {
+  gift: { id: string; code: string; points: number; amount: number; currency: Currency; to?: number; received?: number };
+  replay: boolean;
+  balances: Record<Currency, number>;
 }
 
 export type RecordMode = "off" | "full" | "manual";
@@ -296,6 +312,9 @@ export const roomApi = {
     call<Recording>(apiClient.post(room(id, `recordings/${encodeURIComponent(recordingId)}/public`), { public: on })),
 
   gifts: (id: string) => call<GiftCatalogue>(apiClient.get(room(id, "gifts"))),
+  /** The host gifts a player: a gift from the list, or their own amount (code "custom" with points). */
+  giftPlayer: (id: string, body: { to: number; code: string; points?: number; idempotencyKey: string }) =>
+    call<SentGift>(apiClient.post(room(id, "gifts"), body)),
   sendGift: (id: string, code: string, idempotencyKey: string) =>
     call<{ gift: { id: string; code: string; amount: number; currency: Currency }; replay: boolean; balances: Record<Currency, number> }>(
       apiClient.post(room(id, "gifts"), { code, idempotencyKey }),

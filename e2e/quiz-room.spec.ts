@@ -405,3 +405,72 @@ test.describe("host extras", () => {
     await expect(page.getByTestId("lobby-record")).toContainText("the whole quiz");
   });
 });
+
+test.describe("host gifts players", () => {
+  const people = [
+    { rank: 1, userId: 22, name: "Chioma Eze", avatarUrl: null, teamId: null, points: 40, correct: 4, answered: 4 },
+    { rank: 2, userId: 7, name: "Ada Player", avatarUrl: null, teamId: null, points: 30, correct: 3, answered: 4 },
+    { rank: 3, userId: 21, name: "Tunde Bello", avatarUrl: null, teamId: null, points: 20, correct: 2, answered: 3 },
+    { rank: 4, userId: 23, name: "Kemi Adeyemi", avatarUrl: null, teamId: null, points: 10, correct: 1, answered: 2 },
+  ];
+
+  test("during the quiz: the top 3 get a Crown each, then one player gets my own amount", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "live", isHost: true });
+    const room = api.addRoom(quiz.id, { role: "host" });
+    room.state.leaderboard = { people, teams: [], me: null };
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await expect(page.getByTestId("gift-button")).toHaveCount(0); // the host doesn't gift themselves
+    await page.getByTestId("gift-players-button").click();
+    const sheet = page.getByTestId("gift-players-sheet");
+    await expect(sheet.getByTestId("gift-player-23")).toContainText("Kemi Adeyemi");
+
+    await sheet.getByTestId("gift-top3").click();
+    for (const id of [22, 7, 21]) await expect(sheet.getByTestId(`gift-player-${id}`)).toHaveAttribute("aria-pressed", "true");
+    await expect(sheet.getByTestId("gift-player-23")).toHaveAttribute("aria-pressed", "false");
+    await sheet.getByTestId("gift-choice-crown").click();
+    await expect(sheet.getByTestId("gift-summary")).toContainText("3 players each get 4 MP");
+    await expect(sheet.getByTestId("gift-summary")).toContainText("You pay ₦21,000.00");
+    await sheet.getByTestId("gift-send").click();
+    await expect(sheet.getByTestId("gift-outcome")).toContainText("Sent to Chioma Eze, Ada Player, Tunde Bello");
+    const sent = room.calls.filter((c) => c.action === "gifts");
+    expect(sent.map((c) => [c.body.to, c.body.code])).toEqual([[22, "crown"], [7, "crown"], [21, "crown"]]);
+    expect(new Set(sent.map((c) => c.body.idempotencyKey)).size).toBe(3); // one key each: a retry never pays twice
+    await expect(sheet.getByTestId("gift-player-22")).toContainText("5 MP"); // what each has been given so far
+
+    await sheet.getByTestId("gift-player-23").click();
+    await sheet.getByTestId("gift-choice-custom").click();
+    await sheet.getByTestId("gift-own-amount").fill("0.5");
+    await expect(sheet.getByText("Enter 1 to 1,000 MP, with at most 2 decimals.")).toBeVisible();
+    await expect(sheet.getByTestId("gift-send")).toBeDisabled();
+    await sheet.getByTestId("gift-own-amount").fill("25");
+    await expect(sheet.getByTestId("gift-summary")).toContainText("Kemi Adeyemi gets 20 MP");
+    await sheet.getByTestId("gift-send").click();
+    await expect(sheet.getByTestId("gift-outcome")).toContainText("Sent to Kemi Adeyemi");
+    expect(room.calls.filter((c) => c.action === "gifts").at(-1)?.body).toMatchObject({ to: 23, code: "custom", points: 25 });
+  });
+
+  test("after the quiz: Gift the top 3 from the results", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "ended", isHost: true });
+    const room = api.addRoom(quiz.id, { role: "host", status: "ended" });
+    room.state.leaderboard = { people, teams: [], me: null };
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await page.getByTestId("reward-top3").click();
+    const sheet = page.getByTestId("gift-players-sheet");
+    for (const id of [22, 7, 21]) await expect(sheet.getByTestId(`gift-player-${id}`)).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByTestId("gift-choice-rocket").click();
+    await sheet.getByTestId("gift-send").click();
+    await expect(sheet.getByTestId("gift-outcome")).toContainText("Sent to");
+    expect(room.calls.filter((c) => c.action === "gifts")).toHaveLength(3);
+  });
+
+  test("a player sees what the host gifted them on their results; players can't gift players", async ({ page, api }) => {
+    const quiz = api.addPublic({ status: "ended" });
+    const room = api.addRoom(quiz.id, { status: "ended" });
+    const mine = { ...people[1] };
+    room.state.leaderboard = { people, teams: [], me: mine };
+    room.giftsFromHost = { count: 2, points: 6, received: 4.8 };
+    await page.goto(`/quiz-classes/${quiz.id}/room`);
+    await expect(page.getByTestId("gifts-from-host")).toContainText("The host gifted you 4.8 MP. It's in your wallet.");
+    await expect(page.getByTestId("reward-players")).toHaveCount(0);
+  });
+});

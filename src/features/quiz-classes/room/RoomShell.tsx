@@ -13,6 +13,7 @@ import { Celebration } from "./components/Celebration";
 import { RoomCues } from "./components/RoomCues";
 import { RoomPoster } from "./components/RoomPoster";
 import { GiftSheet, QuizGiftOverlay } from "./components/Gifts";
+import { GiftPlayersSheet } from "./components/GiftPlayers";
 import { Leaderboard } from "./components/Leaderboard";
 import { Lobby } from "./components/Lobby";
 import { PlayBar } from "./components/PlayBar";
@@ -70,6 +71,7 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
   const desktop = useIsDesktop();
   const { toasts, show } = useToasts();
   const [giftsOpen, setGiftsOpen] = useState(false);
+  const [giftPlayersOpen, setGiftPlayersOpen] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const [boardBig, setBoardBig] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -277,6 +279,10 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
         <RailButton label="Send a gift" onClick={() => setGiftsOpen(true)} testId="gift-button">
           <Gift className="h-6 w-6" aria-hidden />
         </RailButton>
+      ) : status === "live" ? (
+        <RailButton label="Gift players" onClick={() => setGiftPlayersOpen(true)} testId="gift-players-button">
+          <Gift className="h-6 w-6" aria-hidden />
+        </RailButton>
       ) : null}
       {react}
       {role === "host" && desktop ? (
@@ -379,6 +385,7 @@ export function RoomShell({ id, refetch, onJoined, stage, chat, react, overlays,
       ) : null}
 
       <GiftSheet id={id} open={giftsOpen} onClose={() => setGiftsOpen(false)} hostName={hostName} />
+      {role === "host" ? <GiftPlayersSheet id={id} open={giftPlayersOpen} onClose={() => setGiftPlayersOpen(false)} /> : null}
       <Sheet open={boardOpen} onClose={() => setBoardOpen(false)} title="Leaderboard" icon={<Trophy className="h-4 w-4 text-[#ffb020]" aria-hidden />} mobileHeight="max-h-[92dvh]">
         <div className="px-3 pb-[max(env(safe-area-inset-bottom),16px)]">{boardOpen ? <Leaderboard id={id} /> : null}</div>
       </Sheet>

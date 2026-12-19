@@ -23,6 +23,16 @@ export const TEAMS = [
 ];
 export const HOST = { id: 9, name: "Bola Ade", avatarUrl: null };
 
+const GIFTS = [
+  { code: "spark", name: "Spark", emoji: "⭐", animation: "pop", points: 0.1, prices: { NGN: 140, USD: 0.1 } },
+  { code: "love", name: "Love", emoji: "❤️", animation: "heartbeat", points: 0.2, prices: { NGN: 280, USD: 0.2 } },
+  { code: "rose", name: "Rose", emoji: "🌹", animation: "bloom", points: 0.3, prices: { NGN: 420, USD: 0.3 } },
+  { code: "champion", name: "Champion", emoji: "🏆", animation: "bounce", points: 0.5, prices: { NGN: 700, USD: 0.5 } },
+  { code: "rocket", name: "Rocket", emoji: "🚀", animation: "fly", points: 1, prices: { NGN: 1400, USD: 1 } },
+  { code: "diamond", name: "Diamond", emoji: "💎", animation: "shine", points: 2.5, prices: { NGN: 3500, USD: 2.5 } },
+  { code: "crown", name: "Crown", emoji: "👑", animation: "crown", points: 5, prices: { NGN: 7000, USD: 5 } },
+];
+
 export class FakeRoom {
   questions: FakeRoomQuestion[];
   state: Json & {
@@ -42,6 +52,12 @@ export class FakeRoom {
   recordings: Array<{ id: string | null; filename: string; status: string; isPublic: boolean; url: string | null; previewUrl?: string | null; startedAt: string | null; endedAt: string | null; seconds: number | null }> = [];
   /** GET recordings says a file is still being prepared. */
   processing = false;
+  /** The host's gifts to players (POST gifts with "to"), oldest first. */
+  playerGifts: Array<{ to: number; code: string; points: number }> = [];
+  /** What GET results says the host gifted me (null: none). */
+  giftsFromHost: Json | null = null;
+  /** The host's wallet for gifts. */
+  balances = { NGN: 250_000, USD: 40 };
   private pushed = 0;
 
   constructor(
@@ -178,6 +194,7 @@ export class FakeRoom {
       pointsName: "Morgan Points",
       pointsShort: "MP",
       ...(this.prizes ? { prizes: this.prizes } : {}),
+      giftsFromHost: this.giftsFromHost,
     };
   }
 
@@ -273,18 +290,43 @@ export class FakeRoom {
         else Object.assign(file, { id: file.id ?? `rec-${file.filename}`, status: "saved", url: file.previewUrl ?? "/upload/recording.mp4", previewUrl: null });
         return { status: 200, data: this.recordingList() };
       }
-      case "GET gifts":
+      case "GET gifts": {
+        const host = s.me.role === "host";
+        const given = new Map<number, { userId: number; count: number; points: number }>();
+        for (const g of this.playerGifts) {
+          const row = given.get(g.to) ?? { userId: g.to, count: 0, points: 0 };
+          given.set(g.to, { ...row, count: row.count + 1, points: Math.round((row.points + g.points) * 100) / 100 });
+        }
         return {
           status: 200,
           data: {
-            gifts: [{ code: "rose", name: "Rose", emoji: "🌹", animation: "bloom", points: 0.3, prices: { NGN: 420, USD: 0.3 } }],
+            gifts: host ? GIFTS : [GIFTS[2]],
             currency: "NGN",
-            balances: { NGN: 1000, USD: 0 },
+            balances: host ? this.balances : { NGN: 1000, USD: 0 },
             pointsName: "Morgan Points",
             pointsShort: "MP",
-            canGift: s.status === "live",
+            canGift: !host && s.status === "live",
+            ...(host
+              ? { received: [], canGiftPlayers: ["live", "ended"].includes(s.status), playerSharePercent: 80, customMinPoints: 1, customMaxPoints: 1000, given: [...given.values()] }
+              : {}),
           },
         };
+      }
+      case "POST gifts": {
+        if (body.to === undefined) return { status: 409, message: "Gifts can be sent while the quiz is live." };
+        if (s.me.role !== "host") return { status: 403, message: "Only the host can gift players." };
+        const gift = GIFTS.find((g) => g.code === body.code);
+        const points = body.code === "custom" ? Number(body.points) : gift?.points;
+        if (!points) return { status: 400, message: "Choose a gift." };
+        const naira = points * 1400;
+        if (this.balances.NGN < naira) return { status: 402, message: "Not enough in your wallet for this gift. Top up to send it." };
+        this.balances = { ...this.balances, NGN: this.balances.NGN - naira };
+        this.playerGifts.push({ to: Number(body.to), code: String(body.code), points });
+        return {
+          status: 200,
+          data: { gift: { id: `g-${this.playerGifts.length}`, code: body.code, points, amount: naira, currency: "NGN", to: body.to, received: Math.floor(points * 80) / 100 }, replay: false, balances: this.balances },
+        };
+      }
       default: {
         const share = /^recordings\/([^/]+)\/public$/.exec(action);
         if (share && method === "POST") {

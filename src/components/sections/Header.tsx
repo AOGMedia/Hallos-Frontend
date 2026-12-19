@@ -15,10 +15,15 @@ import {
 } from "@/components/nav/account/HeaderAccount";
 import { VISITOR_ONLY_CLASS } from "@/components/nav/account/savedLogin";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, ChevronDown, Newspaper, CalendarDays } from "lucide-react";
+import { Menu, X, ChevronDown, Newspaper, CalendarDays, ShoppingBag } from "lucide-react";
 import { NAV_PANEL_CARD, NavMegaPanel, type NavPanelFeature, type NavPanelLink } from "@/components/nav/NavMegaPanel";
+import { MARKET_ON } from "@/features/marketplace/flags";
 
 const COMPANY_LINKS: NavPanelLink[] = [
+  // Only in builds with the marketplace switched on; the page itself handles "not open yet".
+  ...(MARKET_ON
+    ? [{ label: "Marketplace", description: "Buy from creators, or open your own store", href: "/marketplace", icon: ShoppingBag }]
+    : []),
   {
     label: "Blog",
     description: "Stories, product updates, and ideas from the team",
@@ -84,10 +89,11 @@ export function Header() {
   const isQuizRoute = pathname === "/quiz-classes" || pathname.startsWith("/quiz-classes/");
   const isBlogRoute = pathname.startsWith("/blog");
   const isEventsRoute = pathname.startsWith("/events");
+  const isMarketRoute = pathname === "/marketplace" || pathname.startsWith("/marketplace/");
 
   // Signed-in people get the app's own navigation (a Back bar on these pages),
   // not the visitor menu with Log In / Sign Up.
-  if (isAuthRoute || ((isCourseRoute || isBlogRoute || isEventsRoute || isQuizRoute) && signedIn)) {
+  if (isAuthRoute || ((isCourseRoute || isBlogRoute || isEventsRoute || isQuizRoute || isMarketRoute) && signedIn)) {
     return null;
   }
   return (

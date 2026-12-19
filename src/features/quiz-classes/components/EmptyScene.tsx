@@ -114,32 +114,34 @@ export function SceneArt({ kind, className }: { kind: SceneKind; className?: str
  *   section  a list with nothing in it: sits in the flow, no box around it
  *   inline   inside a panel: small art beside the text, so it doesn't take over
  */
-export function EmptyScene({
-  kind,
-  title,
-  text,
-  action,
-  layout = "section",
-  heading = "p",
-}: {
-  kind: SceneKind;
+export function EmptyScene({ kind, ...rest }: Omit<EmptyStateProps, "art" | "testId"> & { kind: SceneKind }) {
+  return <EmptyState {...rest} art={ART[kind]} testId={`empty-${kind}`} />;
+}
+
+export interface EmptyStateProps {
+  /** The drawing, in a 200 × 156 viewBox. */
+  art: ReactNode;
   title: string;
   text?: ReactNode;
   action?: ReactNode;
   layout?: "page" | "section" | "inline";
   /** "h1" when the scene is the whole page. */
   heading?: "h1" | "h2" | "p";
-}) {
+  testId?: string;
+}
+
+/** The empty-state layout with any drawing (other features bring their own art). */
+export function EmptyState({ art: drawing, title, text, action, layout = "section", heading = "p", testId }: EmptyStateProps) {
   const Title = heading;
   const art = (className: string) => (
     <svg viewBox="0 0 200 156" aria-hidden className={className}>
-      {ART[kind]}
+      {drawing}
     </svg>
   );
 
   if (layout === "inline") {
     return (
-      <div className="flex items-center gap-4 rounded-2xl bg-white/[0.03] p-3 pr-4" data-testid={`empty-${kind}`}>
+      <div className="flex items-center gap-4 rounded-2xl bg-white/[0.03] p-3 pr-4" data-testid={testId}>
         {art("h-16 w-[82px] shrink-0")}
         <div className="min-w-0 space-y-0.5">
           <Title className="text-[15px] font-semibold text-white">{title}</Title>
@@ -154,7 +156,7 @@ export function EmptyScene({
   return (
     <div
       className={`mx-auto flex w-full max-w-sm flex-col items-center text-center ${page ? "min-h-[60vh] justify-center px-6 py-12" : "px-4 py-12 sm:py-16"}`}
-      data-testid={`empty-${kind}`}
+      data-testid={testId}
     >
       {art(page ? "mb-6 h-40 w-auto sm:h-48" : "mb-5 h-32 w-auto sm:h-36")}
       <Title className={`${page ? "text-[22px]" : "text-[19px]"} font-semibold leading-tight tracking-tight text-white`}>{title}</Title>
