@@ -34,6 +34,13 @@ export interface QuizCard {
   series?: { showId: string; episode: number } | null;
 }
 
+/** "Last week's winners" on the quiz classes page: prizes won, in points (MP), never scores. */
+export interface RecentWinners {
+  days: number;
+  pointsShort?: string;
+  items: Array<{ rank: number; userId: number; name: string; avatarUrl: string | null; points: number; quizzes: number }>;
+}
+
 export interface SeasonRow {
   rank: number;
   userId: number;
@@ -137,6 +144,7 @@ export const contestantKeys = {
   mine: () => [...contestantKeys.all, "mine"] as const,
   contestants: (quizId: string) => [...contestantKeys.all, "contestants", quizId] as const,
   show: (showId: string) => [...contestantKeys.all, "show", showId] as const,
+  winners: () => [...contestantKeys.all, "winners"] as const,
 };
 
 export const contestantApi = {
@@ -147,6 +155,13 @@ export const contestantApi = {
   verify: (reference: string) => call<Registration | null>(apiClient.post(`${BASE}/registrations/verify`, { reference })),
   leave: (quizId: string) => call<Registration | null>(apiClient.delete(`${BASE}/classes/${id(quizId)}/registration`)),
   mine: () => call<{ items: MyQuiz[] }>(apiClient.get(`${BASE}/registrations/mine`)).then((d) => d.items),
+
+  /** The top prize winners of the last week. Null on an older server, which has no such list. */
+  winners: () =>
+    call<RecentWinners>(apiClient.get(`${BASE}/public/winners`)).catch((e: unknown) => {
+      if ((e as { status?: number })?.status === 404) return null;
+      throw e;
+    }),
 
   /** A repeating show, and joining every upcoming episode at once (wallet or free only). */
   show: (showId: string) => call<ShowPage>(apiClient.get(`${BASE}/public/shows/${id(showId)}`)),

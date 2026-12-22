@@ -147,6 +147,8 @@ export class FakeApi {
     seasons: new Map<string, FakeSeason>(),
     /** Every join-all request body, newest last. */
     joinAlls: [] as Json[],
+    /** "Last week's winners" on the quiz classes page; null answers 404 like an older server. */
+    winners: { days: 7, pointsShort: "MP", items: [] } as { days: number; pointsShort: string; items: Json[] } | null,
   };
 
   /** A repeating show on the public side: `count` open episodes a week apart. Returns the show id and episodes. */
@@ -395,6 +397,9 @@ export class FakeApi {
     }
 
     // ----- Contestants -----
+    if (rest === "/public/winners") {
+      return this.state.winners ? ok(this.state.winners) : fail(404, "Not here.");
+    }
     if (rest === "/public/classes") {
       const items = [...this.state.publics.values()].filter((q) => q.status === "open" || q.status === "live").map((q) => this.publicView(q, null));
       return ok({ items, pagination: { page: 1, totalPages: 1, total: items.length } });
