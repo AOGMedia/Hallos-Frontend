@@ -73,10 +73,19 @@ export function useHeaderSession(): { status: HeaderSessionStatus; user: User | 
   }, []);
 
   // Confirm with the server whenever the saved login changes (first load
-  // included: a session cookie can sign someone in without a saved token).
-  // One request — no retry, so a refused login resolves quickly.
+  // included). One request — no retry, so a refused login resolves quickly.
   useEffect(() => {
     if (token === undefined) return;
+    // No saved login: a visitor. Nothing to confirm, so no request. (This used to
+    // ask /auth/me for a cookie session, but the backend's cookie is never sent
+    // from this site (another domain), so it could only fail: one wasted request
+    // per page for every visitor, and on a slow backend a timeout that lit up
+    // the "Can't reach Hallos" bar.)
+    if (!token) {
+      clearAccountPreview();
+      setConfirmed({ token, user: null });
+      return;
+    }
     let cancelled = false;
     apiClient.get("/auth/me").then(
       (res) => {
