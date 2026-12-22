@@ -1,75 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, CreditCard, Wallet } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useSignedIn } from "@/hooks/useSignedIn";
-import { MarketApiError, marketApi, marketKeys, useOffer } from "../api";
-import { BLOCK_TEXT, TYPE_LABEL, formatMinor, newIdempotencyKey, paymentReturn, signInAndReturn, withoutPaymentParams } from "../lib";
-import { OfferCover, StoreMark } from "../components/cards";
+import { useOffer } from "../api";
+import { BLOCK_TEXT, TYPE_LABEL, formatMinor, signInAndReturn } from "../lib";
+import { StoreMark } from "../components/cards";
 import { MarketGate, QueryFailed } from "../components/states";
 import { OfferGallery } from "./Gallery";
-import { ErrorText, LinkButton, NoticeBar, PrimaryButton, Sheet, Stepper, success, tap, type Notice } from "../components/ui";
-import type { CheckoutResult, Currency, MarketConfig, OfferPage as OfferData, Order, PayMethod, ProductType } from "../types";
+import { CheckoutSheet, usePurchaseRefresh, useResumeCheckout } from "./Checkout";
+import { LinkButton, PrimaryButton, success, tap } from "../components/ui";
+import type { MarketConfig, OfferPage as OfferData, Order, ProductType } from "../types";
 
-/** One offer and buying it: the page, the buy bar, the checkout sheet, the card checkout return. */
+/** One offer: the page, the buy bar on phones, and opening checkout. */
 
 const AFTER_BUYING: Record<ProductType, string> = {
-  digital: "The seller delivers it to your order page, usually soon after you pay.",
-  service: "The seller gets in touch through your order to arrange a time.",
-  physical: "The seller arranges delivery and posts updates on your order.",
+  digital: "The seller sends it to your order page within a day.",
+  service: "The seller gets in touch through your order to arrange it.",
+  physical: "The seller ships it and posts tracking on your order.",
 };
 
 const orderHref = (order: Order, flag: "paid" | "review") => `/dashboard/orders/${encodeURIComponent(order.id)}?${flag}=1`;
-
-/** After any purchase: the order is known, lists and stock are stale. */
-function usePurchaseRefresh(offerId: string) {
-  const queryClient = useQueryClient();
-  return (order: Order) => {
-    queryClient.setQueryData(marketKeys.order(order.id), order);
-    void queryClient.invalidateQueries({ queryKey: marketKeys.myOrders() });
-    void queryClient.invalidateQueries({ queryKey: marketKeys.offer(offerId) });
-    void queryClient.invalidateQueries({ queryKey: [...marketKeys.all, "browse"] });
-  };
-}
-
-/**
- * Back from card checkout (?payment=done&reference=…): ask how it went, once,
- * after the page has loaded. Paid goes straight to the order.
- */
-function useCheckoutReturn(ready: boolean, onOrder: (order: Order) => void): Notice {
-  const router = useRouter();
-  const [notice, setNotice] = useState<Notice>(null);
-  const handled = useRef(false);
-  const onOrderRef = useRef(onOrder);
-  onOrderRef.current = onOrder;
-
-  useEffect(() => {
-    if (!ready || handled.current) return;
-    const back = paymentReturn(new URLSearchParams(window.location.search));
-    if (!back) return;
-    handled.current = true;
-    window.history.replaceState(window.history.state, "", withoutPaymentParams(window.location.href));
-    if (back.cancelled) return setNotice({ tone: "info", text: "Payment cancelled. You haven’t been charged." });
-    if (!back.reference) return setNotice({ tone: "info", text: "If you paid, your order appears in Your orders within a minute." });
-    setNotice({ tone: "info", text: "Checking your payment…", busy: true });
-    marketApi
-      .verify(back.reference)
-      .then((order) => {
-        onOrderRef.current(order);
-        if (order.paymentState !== "paid") {
-          return setNotice({ tone: "info", text: "We haven’t received your payment yet. If you paid, your order appears in Your orders within a minute." });
-        }
-        success();
-        router.replace(orderHref(order, "paid"));
-      })
-      .catch((e) => setNotice({ tone: "danger", text: e instanceof Error ? e.message : "We couldn’t check your payment yet." }));
-  }, [ready, router]);
-
-  return notice;
-}
 
 // ── /marketplace/offers/[id] ───────────────────────────────────────────────
 
@@ -90,8 +43,9 @@ function OfferDetail({ id, config }: { id: string; config: MarketConfig }) {
   const signedIn = useSignedIn();
   const query = useOffer(id);
   const refresh = usePurchaseRefresh(id);
-  const notice = useCheckoutReturn(query.isSuccess, refresh);
-  const [buying, setBuying] = useState(false);
+  const [buying, setBuying] = useState<{ quantity: number } | null>(null);
+  // Back from topping up: checkout opens again where they left it.
+  useResumeCheckout(query.isSuccess && signedIn, (quantity) => setBuying({ quantity }));
   const offer = query.data;
 
   if (query.isLoading) return <OfferSkeleton />;
@@ -108,13 +62,12 @@ function OfferDetail({ id, config }: { id: string; config: MarketConfig }) {
 
   const startBuying = () => {
     tap();
-    if (signedIn) setBuying(true);
+    if (signedIn) setBuying({ quantity: 1 });
     else signInAndReturn(router.push);
   };
 
   return (
     <>
-      <NoticeBar notice={notice} />
       <OfferColumns hero={<OfferGallery offer={offer} />}>
         <OfferHeading offer={offer} />
         <DesktopBuy offer={offer} onBuy={startBuying} />
@@ -125,18 +78,19 @@ function OfferDetail({ id, config }: { id: string; config: MarketConfig }) {
           </InfoSection>
         ) : null}
         <InfoSection id="mkt-after" title="After you buy">
-          <p>{AFTER_BUYING[offer.type]} Payments are held by Hallos, and you can ask for a refund if it doesn’t arrive.</p>
+          <p>{AFTER_BUYING[offer.type]} Hallos holds your payment until you confirm you got it. If it doesn’t come, your money goes back to your wallet.</p>
         </InfoSection>
       </OfferColumns>
       <BuyBar offer={offer} onBuy={startBuying} />
       {buying ? (
         <CheckoutSheet
           offer={offer}
-          cardEnabled={config.cardPayments[offer.currency]}
-          onClose={() => setBuying(false)}
+          config={config}
+          initialQuantity={buying.quantity}
+          onClose={() => setBuying(null)}
           onDone={(result) => {
             refresh(result.order);
-            setBuying(false);
+            setBuying(null);
             if (result.status === "paid") success();
             router.push(orderHref(result.order, result.status === "paid" ? "paid" : "review"));
           }}
@@ -259,188 +213,3 @@ function OfferSkeleton() {
   );
 }
 
-// ── Checkout ───────────────────────────────────────────────────────────────
-
-type Shortfall = { amountMinor: number; currency: Currency };
-
-/**
- * How many (when it can be more than one), wallet or card, pay. Wallet
- * payments finish here; card payments leave for secure checkout and come back to
- * the offer page. One idempotency key per attempt: a retried tap never charges twice.
- */
-function CheckoutSheet({
-  offer,
-  cardEnabled,
-  onClose,
-  onDone,
-}: {
-  offer: OfferData;
-  cardEnabled: boolean;
-  onClose: () => void;
-  onDone: (result: Exclude<CheckoutResult, { status: "checkout" }>) => void;
-}) {
-  const [quantity, setQuantity] = useState(1);
-  const [method, setMethod] = useState<PayMethod>("wallet");
-  const { pay, busy, error, shortfall, reset } = useCheckout(offer);
-  const total = offer.priceMinor * quantity;
-  const amount = formatMinor(total, offer.currency);
-
-  const change = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v);
-    reset();
-  };
-
-  return (
-    <Sheet
-      title="Checkout"
-      onClose={onClose}
-      footer={
-        <PrimaryButton busy={busy} onClick={() => void pay(quantity, method).then((r) => r && onDone(r))}>
-          {method === "card" ? `Pay ${amount} by card` : `Pay ${amount} from wallet`}
-        </PrimaryButton>
-      }
-    >
-      <div className="space-y-6 pt-1">
-        <LineItem offer={offer} />
-        {offer.purchase.maxQuantity > 1 ? (
-          <div className="rounded-2xl bg-[#0f1422] px-4">
-            <Stepper label="Quantity" value={quantity} min={1} max={offer.purchase.maxQuantity} onChange={change(setQuantity)} />
-          </div>
-        ) : null}
-        <PayMethodPicker value={method} cardEnabled={cardEnabled} onChange={change(setMethod)} />
-        <Totals unitMinor={offer.priceMinor} quantity={quantity} currency={offer.currency} />
-        <p className="text-[13px] leading-relaxed text-white/45">{AFTER_BUYING[offer.type]} If something goes wrong, you can ask for a refund from your order.</p>
-        {error ? <ShortfallAlert error={error} shortfall={shortfall} canUseCard={cardEnabled && method !== "card"} onUseCard={() => change(setMethod)("card")} /> : null}
-      </div>
-    </Sheet>
-  );
-}
-
-/** Sends the checkout and sorts out the answer. Card checkouts leave the page. */
-function useCheckout(offer: OfferData) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [shortfall, setShortfall] = useState<Shortfall | null>(null);
-  // Same attempt (same quantity and method) keeps its key; changing either starts a new one.
-  const attempt = useRef<{ sig: string; key: string } | null>(null);
-
-  const reset = () => {
-    setError(null);
-    setShortfall(null);
-  };
-
-  const pay = async (quantity: number, method: PayMethod) => {
-    const sig = `${quantity}:${method}`;
-    if (attempt.current?.sig !== sig) attempt.current = { sig, key: newIdempotencyKey("mkt-checkout") };
-    setBusy(true);
-    reset();
-    try {
-      const result = await marketApi.checkout(offer.id, { quantity, method }, attempt.current.key);
-      if (result.status === "checkout") {
-        window.location.assign(result.url);
-        return null;
-      }
-      return result;
-    } catch (e) {
-      if (e instanceof MarketApiError && e.status === 402 && typeof e.details?.shortfallMinor === "number") {
-        setShortfall({ amountMinor: e.details.shortfallMinor as number, currency: offer.currency });
-      }
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
-      setBusy(false);
-      return null;
-    }
-  };
-
-  return { pay, busy, error, shortfall, reset };
-}
-
-function LineItem({ offer }: { offer: OfferData }) {
-  return (
-    <div className="flex items-center gap-3">
-      <OfferCover imageUrl={offer.imageUrl} type={offer.type} size="sm" className="h-12 w-12 shrink-0 overflow-hidden rounded-xl" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold text-white">{offer.title}</p>
-        <p className="truncate text-[13px] text-white/50">{offer.store.name}</p>
-      </div>
-      <p className="shrink-0 text-[15px] font-semibold tabular-nums text-white">{formatMinor(offer.priceMinor, offer.currency)}</p>
-    </div>
-  );
-}
-
-function PayMethodPicker({ value, cardEnabled, onChange }: { value: PayMethod; cardEnabled: boolean; onChange: (method: PayMethod) => void }) {
-  const options = [
-    { value: "wallet" as const, label: "Wallet", hint: "Instant", Icon: Wallet, disabled: false },
-    { value: "card" as const, label: "Card", hint: cardEnabled ? "Debit or credit" : "Not available", Icon: CreditCard, disabled: !cardEnabled },
-  ];
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium text-white/90">Pay with</p>
-      <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-2 gap-2">
-        {options.map(({ value: v, label, hint, Icon, disabled }) => {
-          const selected = value === v;
-          return (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              disabled={disabled}
-              onClick={() => {
-                tap();
-                onChange(v);
-              }}
-              className={`flex min-h-[64px] touch-manipulation items-center gap-3 rounded-2xl border px-4 py-2.5 text-left transition active:scale-[0.99] disabled:opacity-40 motion-reduce:transform-none ${
-                selected ? "border-primary bg-primary/15" : "border-white/10 bg-[#0f1422] hover:border-white/20"
-              }`}
-            >
-              <Icon className="h-5 w-5 shrink-0 text-white/70" aria-hidden />
-              <span>
-                <span className="block text-[15px] font-semibold text-white">{label}</span>
-                <span className="block text-xs text-white/50">{hint}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function Totals({ unitMinor, quantity, currency }: { unitMinor: number; quantity: number; currency: Currency }) {
-  return (
-    <dl className="space-y-2 border-t border-white/[0.06] pt-4 text-[15px]">
-      {quantity > 1 ? (
-        <div className="flex justify-between text-white/60">
-          <dt>
-            {quantity} × {formatMinor(unitMinor, currency)}
-          </dt>
-          <dd className="tabular-nums">{formatMinor(unitMinor * quantity, currency)}</dd>
-        </div>
-      ) : null}
-      <div className="flex justify-between font-semibold text-white">
-        <dt>Total</dt>
-        <dd className="tabular-nums">{formatMinor(unitMinor * quantity, currency)}</dd>
-      </div>
-    </dl>
-  );
-}
-
-/** The error, plus top up / pay by card when the wallet was short. */
-function ShortfallAlert({ error, shortfall, canUseCard, onUseCard }: { error: string; shortfall: Shortfall | null; canUseCard: boolean; onUseCard: () => void }) {
-  if (!shortfall) return <ErrorText>{error}</ErrorText>;
-  return (
-    <div role="alert" className="space-y-2 rounded-2xl bg-[#f5313b]/10 px-4 py-3 text-sm text-[#ff7a80]">
-      <p>{error}</p>
-      <div className="flex flex-wrap gap-x-5 gap-y-1">
-        <Link href="/dashboard/wallet" className="inline-flex min-h-10 items-center font-semibold text-white underline underline-offset-4">
-          Top up {formatMinor(shortfall.amountMinor, shortfall.currency)}
-        </Link>
-        {canUseCard ? (
-          <button type="button" onClick={onUseCard} className="inline-flex min-h-10 items-center font-semibold text-white underline underline-offset-4">
-            Pay by card instead
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}

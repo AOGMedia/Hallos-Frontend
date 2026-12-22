@@ -230,7 +230,7 @@ const SENDABLE = new Set(["image/jpeg", "image/png", "image/webp"]);
  * the longest edge as WebP (JPEG where the browser can't make WebP): about
  * 200 to 400 KB, sharp on any screen. Runs once per photo, off the scroll path.
  */
-async function shrinkPhoto(file: File): Promise<File> {
+export async function shrinkPhoto(file: File): Promise<File> {
   if (!file.type.startsWith("image/")) throw new Error("Choose photos (JPG, PNG or WebP).");
   if (file.size > SOURCE_MAX_BYTES) throw new Error("That photo is over 30 MB. Choose a smaller one.");
   const bitmap = await createImageBitmap(file).catch(() => null);

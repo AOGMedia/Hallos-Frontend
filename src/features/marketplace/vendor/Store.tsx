@@ -4,10 +4,10 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ExternalLink, Settings2, Wallet } from "lucide-react";
-import { marketApi, marketKeys, useEarnings, useMyOffers, useVendor, useVendorOrders } from "../api";
-import { VENDOR, dateLabel, formatMinor, isToDo } from "../lib";
-import { StoreMark } from "../components/cards";
+import { ChevronRight, ExternalLink, Lock, Settings2, Wallet } from "lucide-react";
+import { marketApi, marketKeys, useEarnings, useMyOffers, useVendor, useVendorOrders, useWalletBalances } from "../api";
+import { HOLD_REASON, VENDOR, formatMinor, holdReason, needsSeller, orderHeadline, whenLabel } from "../lib";
+import { OfferCover, StoreMark } from "../components/cards";
 import { EmptyScene, LoadFailed, MarketGate } from "../components/states";
 import {
   ErrorText,
@@ -28,7 +28,7 @@ import {
   surface,
   type Notice,
 } from "../components/ui";
-import type { Earnings, MarketConfig, Vendor } from "../types";
+import type { Currency, Earnings, EarningsTotals, HoldReason, MarketConfig, Vendor } from "../types";
 
 /** The seller's frame (header and tabs), opening a store, and the store's overview. */
 
@@ -217,7 +217,7 @@ function ApplyForm({ config }: { config: MarketConfig }) {
         heading="h1"
         kind="open-store"
         title="Open your store on Hallos"
-        text={`Sell templates, coaching, merch and more to people who already know you. Hallos keeps ${config.commissionPercent}% of each sale and the rest goes to your wallet.`}
+        text={`Sell templates, coaching, merch and more to people who already know you. Buyers’ payments are held until they confirm, then your share lands in your wallet. Hallos keeps ${config.commissionPercent}%.`}
       />
       <form onSubmit={submit} noValidate className={`${surface} -mt-4 space-y-5 p-5 sm:p-6`}>
         <Field label="Store name" htmlFor="mkt-apply-name" error={touched ? nameError : null} hint="This is what buyers see. You can change it later.">
@@ -253,7 +253,8 @@ function Overview({ vendor }: { vendor: Vendor }) {
       {!vendor.store.active ? <ClosedBanner onOpen={() => setEditing(true)} /> : null}
       <EarningsCard data={earnings.data} loading={earnings.isLoading} />
       <QuickLinks />
-      {earnings.data?.recent.length ? <RecentCredits lines={earnings.data.recent} /> : null}
+      {earnings.data?.holding.length ? <HeldOrders data={earnings.data} /> : null}
+      {earnings.data?.released.length ? <RecentPayments data={earnings.data} /> : null}
       <SecondaryButton className="w-full sm:w-auto" onClick={() => setEditing(true)}>
         <Settings2 className="h-4 w-4" aria-hidden /> Store settings
       </SecondaryButton>
@@ -310,34 +311,165 @@ function ClosedBanner({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+const REASONS: HoldReason[] = ["confirming", "to_deliver", "problem", "with_hallos"];
+
+/** What's in the wallet now, and what Hallos is holding until buyers confirm. Naira and dollars are kept apart. */
 function EarningsCard({ data, loading }: { data: Earnings | undefined; loading: boolean }) {
+  const wallet = useWalletBalances();
   const totals = data?.totals ?? [];
-  return (
-    <section aria-labelledby="mkt-earnings" className={`${surface} p-5 sm:p-6`}>
-      <div className="flex items-center justify-between gap-4">
+  const [picked, setPicked] = useState<Currency | null>(null);
+  const current = totals.find((t) => t.currency === picked) ?? totals[0];
+
+  if (loading) return <div className={`${surface} h-[260px] animate-pulse`} aria-busy="true" aria-label="Loading" />;
+  if (!current) {
+    return (
+      <section aria-labelledby="mkt-earnings" className={`${surface} p-5 sm:p-6`}>
         <Eyebrow id="mkt-earnings">Your earnings</Eyebrow>
-        <Link href="/dashboard/wallet" className="-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-primary transition hover:bg-primary/10">
+        <p className="mt-2 text-[15px] leading-relaxed text-white/60">No sales yet. When someone buys, Hallos holds the payment until they confirm, then it lands in your wallet.</p>
+      </section>
+    );
+  }
+  const balance = wallet.data?.[current.currency];
+
+  return (
+    <section aria-labelledby="mkt-earnings" className="space-y-3">
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="mkt-earnings" className="sr-only">
+          Your earnings
+        </h2>
+        {totals.length > 1 ? (
+          <div role="tablist" aria-label="Currency" className="inline-flex rounded-[14px] bg-white/[0.06] p-1">
+            {totals.map((t) => {
+              const on = t.currency === current.currency;
+              return (
+                <button
+                  key={t.currency}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setPicked(t.currency)}
+                  className={`h-[34px] rounded-[10px] px-4 text-[13.5px] font-bold transition ${on ? "bg-white text-[#0f131b]" : "text-white/60"}`}
+                >
+                  {t.currency === "NGN" ? "Naira" : "Dollars"}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <span />
+        )}
+      </div>
+      <div className={`${surface} p-5 sm:p-6`}>
+        <p className="text-sm text-white/60">In your {current.currency === "NGN" ? "naira" : "dollar"} wallet</p>
+        {balance === undefined ? (
+          <span className="mt-2 block h-10 w-44 animate-pulse rounded-xl bg-white/[0.06]" />
+        ) : (
+          <p className="mt-1 text-[38px] font-bold leading-tight tracking-[-0.02em] tabular-nums">{formatMinor(balance, current.currency)}</p>
+        )}
+        <p className="mt-1 text-[13px] text-white/45">
+          {formatMinor(current.releasedMinor, current.currency)} earned from sales, after {formatMinor(current.feesMinor, current.currency)} in fees
+        </p>
+        <Link
+          href="/dashboard/wallet"
+          className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-[14px] bg-primary px-5 text-[15px] font-semibold text-white transition hover:bg-primary/90 active:scale-[0.98]"
+        >
           <Wallet className="h-4 w-4" aria-hidden /> Withdraw
         </Link>
       </div>
-      {loading ? (
-        <div className="mt-3 h-10 w-40 animate-pulse rounded-xl bg-white/[0.06]" />
-      ) : totals.length ? (
-        <div className="mt-2 space-y-5">
-          {totals.map((t) => (
-            <div key={t.currency}>
-              <p className="text-[34px] font-bold leading-none tabular-nums">{formatMinor(t.netMinor, t.currency)}</p>
-              <p className="mt-2 text-[13px] text-white/50">
-                From {formatMinor(t.salesMinor, t.currency)} in sales, after the {formatMinor(t.feesMinor, t.currency)} Hallos fee
-                {t.pendingMinor > 0 ? `. ${formatMinor(t.pendingMinor, t.currency)} still clearing.` : "."}
-              </p>
+      <OnHold totals={current} />
+    </section>
+  );
+}
+
+function OnHold({ totals }: { totals: EarningsTotals }) {
+  const parts = REASONS.filter((r) => totals.held[r] > 0);
+  return (
+    <div className={`${surface} p-5`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="flex items-center gap-2 text-sm text-white/65">
+          <Lock className="h-4 w-4 text-[#b3a7ff]" aria-hidden /> On hold
+        </p>
+        <p className="text-[22px] font-bold tabular-nums">{formatMinor(totals.heldMinor, totals.currency)}</p>
+      </div>
+      {parts.length ? (
+        <>
+          <div className="mb-3 mt-3.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden>
+            {parts.map((r) => (
+              <span key={r} className={`h-full ${HOLD_REASON[r].color}`} style={{ width: `${(totals.held[r] / totals.heldMinor) * 100}%` }} />
+            ))}
+          </div>
+          <ul className="space-y-2">
+            {parts.map((r) => (
+              <li key={r} className="flex items-center gap-2.5 text-[13.5px] text-white/65">
+                <span aria-hidden className={`h-2 w-2 rounded-[3px] ${HOLD_REASON[r].color}`} />
+                {HOLD_REASON[r].label}
+                <span className="ml-auto font-semibold tabular-nums text-white">{formatMinor(totals.held[r], totals.currency)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p className="mt-3 text-[13px] leading-relaxed text-white/45">You get this when buyers confirm they received their orders. Amounts are after the Hallos fee.</p>
+    </div>
+  );
+}
+
+/** Each order still holding money, and why. */
+function HeldOrders({ data }: { data: Earnings }) {
+  return (
+    <section aria-labelledby="mkt-held" className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 id="mkt-held" className="text-[17px] font-semibold">
+          Held orders
+        </h2>
+        <Link href="/dashboard/store/orders" className="-mr-2 inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-semibold text-primary transition hover:bg-primary/10">
+          See orders
+        </Link>
+      </div>
+      <ul className={`${surface} divide-y divide-white/[0.06] px-4`}>
+        {data.holding.slice(0, 5).map((o) => {
+          const reason = HOLD_REASON[holdReason(o)];
+          return (
+            <li key={o.id} className="flex items-center gap-3 py-3.5">
+              <OfferCover imageUrl={o.offer.imageUrl} type={o.offer.type} size="sm" className="h-10 w-10 shrink-0 overflow-hidden rounded-xl" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-medium text-white">{o.offer.title}</p>
+                <p className="truncate text-xs text-white/45">
+                  {o.buyer?.name ?? "A buyer"} · {orderHeadline(o, "seller").label}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-[15px] font-semibold tabular-nums">{formatMinor(o.sellerNetMinor, o.currency)}</p>
+                <p className="mt-0.5 flex items-center justify-end gap-1.5 text-[11.5px] text-white/45">
+                  <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${reason.color}`} />
+                  {reason.label}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function RecentPayments({ data }: { data: Earnings }) {
+  return (
+    <section aria-labelledby="mkt-recent" className="space-y-3">
+      <h2 id="mkt-recent" className="text-[17px] font-semibold">
+        Paid to your wallet
+      </h2>
+      <ul className={`${surface} divide-y divide-white/[0.06] px-4`}>
+        {data.released.slice(0, 6).map((line) => (
+          <li key={line.orderId} className="flex items-center justify-between gap-3 py-3.5">
+            <div className="min-w-0">
+              <p className="truncate text-[15px] text-white">{line.title}</p>
+              <p className="text-xs text-white/45">{whenLabel(line.at)}</p>
             </div>
-          ))}
-          <p className="text-[13px] leading-relaxed text-white/45">Earnings go straight to your Hallos wallet. Withdraw them to your bank from there.</p>
-        </div>
-      ) : (
-        <p className="mt-2 text-[15px] text-white/60">No sales yet. When someone buys, your share lands in your Hallos wallet.</p>
-      )}
+            <p className="shrink-0 text-[15px] font-semibold tabular-nums text-[#4fe3a0]">+{formatMinor(line.amountMinor, line.currency)}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -346,7 +478,7 @@ function QuickLinks() {
   const offers = useMyOffers();
   const orders = useVendorOrders();
   const live = offers.data?.filter((o) => o.active).length ?? 0;
-  const toDo = orders.data?.filter(isToDo).length ?? 0;
+  const toDo = orders.data?.filter(needsSeller).length ?? 0;
   return (
     <div className="grid grid-cols-2 gap-3">
       <QuickLink href="/dashboard/store/offers" label="Live offers" value={offers.isLoading ? null : live} />
@@ -368,35 +500,6 @@ function QuickLink({ href, label, value, highlight = false }: { href: string; la
       </div>
       <ChevronRight className="h-5 w-5 text-white/30" aria-hidden />
     </Link>
-  );
-}
-
-function RecentCredits({ lines }: { lines: Earnings["recent"] }) {
-  return (
-    <section aria-labelledby="mkt-recent" className="space-y-3">
-      <h2 id="mkt-recent" className="text-[17px] font-semibold">
-        Recent payments to your wallet
-      </h2>
-      <ul className={`${surface} divide-y divide-white/[0.06] px-4`}>
-        {lines.slice(0, 6).map((line) => {
-          const sale = line.type === "sale_credit";
-          return (
-            <li key={line.id} className="flex items-center justify-between gap-3 py-3.5">
-              <div className="min-w-0">
-                <p className="text-[15px] text-white">{sale ? "Sale" : "Refund taken back"}</p>
-                <p className="truncate text-xs text-white/45">
-                  {line.orderReference} · {dateLabel(line.createdAt)}
-                </p>
-              </div>
-              <p className={`shrink-0 text-[15px] font-semibold tabular-nums ${sale ? "text-[#4fe3a0]" : "text-white/70"}`}>
-                {sale ? "+" : "−"}
-                {formatMinor(line.amountMinor, line.currency)}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
 

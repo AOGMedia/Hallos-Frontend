@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search, Store as StoreIcon, X } from "lucide-react";
+import { Search, Star, Store as StoreIcon, X } from "lucide-react";
 import { useSignedIn } from "@/hooks/useSignedIn";
 import { useBrowse, useStore } from "../api";
-import { dateLabel } from "../lib";
+import { dateLabel, whenLabel } from "../lib";
 import { OfferGrid, OfferGridSkeleton, StoreMark } from "../components/cards";
 import { EmptyScene, LoadFailed, MarketGate, MarketHero, QueryFailed } from "../components/states";
 import { Chips, LinkButton, SecondaryButton, ShareButton } from "../components/ui";
-import type { MarketConfig, ProductType, Store } from "../types";
+import type { MarketConfig, ProductType, Store, StoreReview } from "../types";
 
 /** The public side: browsing everything, and one store's shelf. */
 
@@ -168,7 +168,7 @@ function StoreShelf({ slug }: { slug: string }) {
       />
     );
   }
-  const { store, offers } = query.data;
+  const { store, offers, reviews } = query.data;
   return (
     <>
       <StoreHeader store={store} />
@@ -177,6 +177,7 @@ function StoreShelf({ slug }: { slug: string }) {
       ) : (
         <EmptyScene kind="empty-shelf" title="Nothing listed right now" text="This store hasn’t published anything yet. Check back soon." />
       )}
+      {reviews.length ? <StoreReviews store={store} reviews={reviews} /> : null}
     </>
   );
 }
@@ -187,13 +188,59 @@ function StoreHeader({ store }: { store: Store }) {
       <StoreMark store={store} size="h-16 w-16 text-lg" />
       <div className="min-w-0 flex-1 space-y-1">
         <h1 className="text-[26px] font-bold leading-tight">{store.name}</h1>
-        <p className="text-[13px] text-white/50">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-white/50">
+          {store.rating ? (
+            <>
+              <span className="inline-flex items-center gap-1 font-semibold text-white">
+                <Star className="h-3.5 w-3.5 fill-[#ffc46b] text-[#ffc46b]" aria-hidden /> {store.rating.average.toFixed(1)}
+              </span>
+              <span>({store.rating.count})</span>
+              <span aria-hidden>·</span>
+            </>
+          ) : null}
           {store.offerCount} {store.offerCount === 1 ? "offer" : "offers"} · On Hallos since {dateLabel(store.createdAt)}
         </p>
         {store.description ? <p className="max-w-2xl pt-1 text-[15px] leading-relaxed text-white/70">{store.description}</p> : null}
       </div>
       <ShareButton title={store.name} label="Share this store" />
     </header>
+  );
+}
+
+/** Ratings from buyers who confirmed an order. */
+function StoreReviews({ store, reviews }: { store: Store; reviews: StoreReview[] }) {
+  return (
+    <section aria-labelledby="mkt-reviews" className="mt-12 max-w-2xl space-y-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="mkt-reviews" className="text-[19px] font-bold">
+          What buyers say
+        </h2>
+        {store.rating ? (
+          <p className="text-[13px] text-white/45">
+            {store.rating.count} {store.rating.count === 1 ? "rating" : "ratings"} from real orders
+          </p>
+        ) : null}
+      </div>
+      <ul className="divide-y divide-white/[0.06] rounded-[22px] bg-[#161c2b] px-4">
+        {reviews.slice(0, 10).map((r) => (
+          <li key={r.id} className="space-y-1.5 py-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex gap-0.5" aria-label={`${r.stars} out of 5`}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star key={n} className={`h-4 w-4 ${n <= r.stars ? "fill-[#ffc46b] text-[#ffc46b]" : "text-white/20"}`} strokeWidth={1.6} aria-hidden />
+                ))}
+              </div>
+              <span className="text-xs text-white/40">{whenLabel(r.createdAt)}</span>
+            </div>
+            {r.comment ? <p className="text-[15px] leading-relaxed text-white/85">{r.comment}</p> : null}
+            <p className="text-[13px] text-white/45">
+              {r.buyerName} · {r.offerTitle}
+              {r.tags.length ? ` · ${r.tags.join(", ")}` : ""}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

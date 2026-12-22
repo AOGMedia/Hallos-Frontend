@@ -11,6 +11,7 @@ import { useWalletBalanceStore } from "@/store";
 import { freebiesService } from "@/services/freebiesService";
 import { useQueryClient } from "@tanstack/react-query";
 import { freebieKeys } from "@/hooks/useFreebies";
+import { takeTopUpReturn } from "@/features/marketplace/topUpReturn";
 
 type VerifyStatus = "idle" | "verifying" | "success" | "error";
 
@@ -199,6 +200,13 @@ function VerifyPaymentClient() {
         .catch(() => void 0);
     }
   }, [status, purchaseInfo, contentTypeParam, contentIdParam]);
+
+  // Topped up from a marketplace checkout: straight back to finish paying.
+  useEffect(() => {
+    if (status !== "success" || purchaseInfo?.contentType || contentTypeParam) return;
+    const back = takeTopUpReturn();
+    if (back) router.replace(back);
+  }, [status, purchaseInfo?.contentType, contentTypeParam, router]);
 
   const amountLabel = useMemo(() => {
     const c = purchaseInfo?.currency ?? "";

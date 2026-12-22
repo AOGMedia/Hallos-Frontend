@@ -8,11 +8,18 @@ import { ShortsSection } from "@/components/dashboard/ShortsSection";
 import { TopVideosSection } from "@/components/dashboard/TopVideosSection";
 import { mockRootProps } from "./dashboardMockData";
 import { useQuery } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
+import { MARKET_ON } from "@/features/marketplace/flags";
 // import { apiClient } from "@/lib/api/client";
 
 
 
 import { getVideos } from "@/lib/api/videos";
+
+// "Did your order arrive?" for marketplace buyers. Loaded only when the marketplace is on for this build.
+const OrdersNeedingYou = MARKET_ON
+  ? dynamic(() => import("@/features/marketplace/buyer/Orders").then((m) => m.OrdersNeedingYou), { ssr: false })
+  : () => null;
 
 export default function DashboardPage() {
   // const BASE_URL = apiClient.defaults.baseURL;
@@ -88,6 +95,7 @@ export default function DashboardPage() {
     })), [allVideos]);
   return (
       <div className="w-full!">
+        <OrdersNeedingYou className="mb-6 max-w-xl" />
         <FeaturedVideo video={mockRootProps.featuredVideo} />
 
         {/* Special Courses */}

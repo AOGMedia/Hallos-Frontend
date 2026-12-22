@@ -151,7 +151,7 @@ export function OrderRow({ order, href, onClick, as = "buyer" }: { order: Order;
         </p>
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <Pill tone={headline.tone}>{headline.label}</Pill>
-          <p className="shrink-0 text-[15px] font-semibold tabular-nums text-white">{formatMinor(as === "seller" ? order.vendorNetMinor : order.grossMinor, order.currency)}</p>
+          <p className="shrink-0 text-[15px] font-semibold tabular-nums text-white">{formatMinor(as === "seller" ? order.sellerNetMinor : order.grossMinor, order.currency)}</p>
         </div>
       </div>
       {href || onClick ? <ChevronRight className="h-5 w-5 shrink-0 text-white/30" aria-hidden /> : null}

@@ -3,24 +3,29 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { friendlyErrorMessage } from "@/features/network/friendlyError";
 import { MARKET_MOCK, MARKET_ON } from "./flags";
+import { rememberTopUpReturn } from "./topUpReturn";
 import type {
   ApplyInput,
   CheckoutResult,
+  ConfirmInput,
+  Currency,
+  DeliverInput,
   Earnings,
-  FulfillmentState,
   MarketConfig,
+  MessageInput,
   Offer,
   OfferCard,
   OfferInput,
   OfferPage,
   Order,
   Page,
-  PayMethod,
+  ProblemInput,
   ProductType,
-  Refund,
   Store,
+  StoreReview,
   Vendor,
   VendorUpdate,
+  WalletBalances,
 } from "./types";
 
 /**
@@ -76,16 +81,47 @@ const httpApi = {
   config: () => call<MarketConfig>(apiClient.get(`${BASE}/config`)),
 
   browse: (params: BrowseParams) => call<Page<OfferCard>>(apiClient.get(`${BASE}/public/offers`, { params })),
-  store: (slug: string) => call<{ store: Store; offers: OfferCard[] }>(apiClient.get(`${BASE}/public/stores/${id(slug)}`)),
+  store: (slug: string) => call<{ store: Store; offers: OfferCard[]; reviews: StoreReview[] }>(apiClient.get(`${BASE}/public/stores/${id(slug)}`)),
   offer: (offerId: string) => call<OfferPage>(apiClient.get(`${BASE}/public/offers/${id(offerId)}`)),
 
-  checkout: (offerId: string, body: { quantity: number; method: PayMethod }, idempotencyKey: string) =>
+  /** Wallet only, from the wallet in the offer's currency. Short: 402 with `details.shortfallMinor`. */
+  checkout: (offerId: string, body: { quantity: number }, idempotencyKey: string) =>
     call<CheckoutResult>(apiClient.post(`${BASE}/offers/${id(offerId)}/checkout`, body, keyed(idempotencyKey))),
-  verify: (reference: string) => call<Order>(apiClient.post(`${BASE}/orders/verify`, { reference })),
+  /** Spendable balance in each wallet, in minor units (the wallet API speaks major units). */
+  walletBalances: async (): Promise<WalletBalances> => {
+    try {
+      const { getWalletBalance } = await import("@/lib/api/wallet");
+      const res = await getWalletBalance();
+      const minor = (c: Currency) => Math.round(Number(res.balances?.[c]?.availableBalance ?? 0) * 100);
+      return { NGN: minor("NGN"), USD: minor("USD") };
+    } catch (error) {
+      throw toError(error);
+    }
+  },
+  /** Starts the normal wallet top-up and comes back to `returnPath` (an offer page) once it's paid. */
+  startTopUp: async (currency: Currency, amountMinor: number, returnPath: string): Promise<{ url: string }> => {
+    try {
+      const { initializeTopUp } = await import("@/lib/api/wallet");
+      const res = await initializeTopUp({ currency, amount: amountMinor / 100 });
+      if (!res.success || !res.authorizationUrl) throw new MarketApiError("Couldn’t start the top-up. Try again.", null);
+      rememberTopUpReturn(returnPath);
+      return { url: res.authorizationUrl };
+    } catch (error) {
+      throw toError(error);
+    }
+  },
   myOrders: () => call<{ items: Order[] }>(apiClient.get(`${BASE}/orders/mine`)).then((d) => d.items),
   order: (orderId: string) => call<Order>(apiClient.get(`${BASE}/orders/${id(orderId)}`)),
-  requestRefund: (orderId: string, reason: string, idempotencyKey: string) =>
-    call<Refund>(apiClient.post(`${BASE}/orders/${id(orderId)}/refunds`, { reason }, keyed(idempotencyKey))),
+  /** Releases the money to the seller. */
+  confirmReceived: (orderId: string, input: ConfirmInput, idempotencyKey: string) =>
+    call<Order>(apiClient.post(`${BASE}/orders/${id(orderId)}/confirm`, input, keyed(idempotencyKey))),
+  reportProblem: (orderId: string, input: ProblemInput, idempotencyKey: string) =>
+    call<Order>(apiClient.post(`${BASE}/orders/${id(orderId)}/problem`, input, keyed(idempotencyKey))),
+  sendMessage: (orderId: string, input: MessageInput) => call<Order>(apiClient.post(`${BASE}/orders/${id(orderId)}/messages`, input)),
+  /** Only when the seller missed the delivery deadline: a full refund to the wallet. */
+  cancelLate: (orderId: string, idempotencyKey: string) => call<Order>(apiClient.post(`${BASE}/orders/${id(orderId)}/cancel`, {}, keyed(idempotencyKey))),
+  /** The download link, fresh each time; the open is recorded as proof. */
+  openDownload: (orderId: string) => call<{ url: string }>(apiClient.post(`${BASE}/orders/${id(orderId)}/download`)),
 
   vendor: async (): Promise<Vendor | null> => {
     try {
@@ -112,8 +148,11 @@ const httpApi = {
   },
 
   vendorOrders: () => call<{ items: Order[] }>(apiClient.get(`${BASE}/vendor/orders`)).then((d) => d.items),
-  setFulfillment: (orderId: string, state: FulfillmentState, note: string | null) =>
-    call<Order>(apiClient.patch(`${BASE}/vendor/orders/${id(orderId)}/fulfillment`, { state, note })),
+  deliver: (orderId: string, input: DeliverInput) => call<Order>(apiClient.post(`${BASE}/vendor/orders/${id(orderId)}/deliver`, input)),
+  vendorMessage: (orderId: string, input: MessageInput) => call<Order>(apiClient.post(`${BASE}/vendor/orders/${id(orderId)}/messages`, input)),
+  /** The seller can't deliver: the buyer gets everything back. */
+  vendorCancel: (orderId: string, reason: string, idempotencyKey: string) =>
+    call<Order>(apiClient.post(`${BASE}/vendor/orders/${id(orderId)}/cancel`, { reason }, keyed(idempotencyKey))),
   earnings: () => call<Earnings>(apiClient.get(`${BASE}/vendor/earnings`)),
 
   uploadImage: (file: File) => {
@@ -159,6 +198,7 @@ export const marketKeys = {
   vendor: () => [...marketKeys.all, "vendor"] as const,
   myOffers: () => [...marketKeys.all, "vendor", "offers"] as const,
   vendorOrders: () => [...marketKeys.all, "vendor", "orders"] as const,
+  wallet: () => [...marketKeys.all, "wallet"] as const,
   earnings: () => [...marketKeys.all, "vendor", "earnings"] as const,
 };
 
@@ -203,11 +243,12 @@ export function useBrowse(params: BrowseParams, enabled = true) {
 
 export const useStore = (slug: string) => useMarketQuery(marketKeys.store(slug), () => marketApi.store(slug), 30);
 export const useOffer = (offerId: string) => useMarketQuery(marketKeys.offer(offerId), () => marketApi.offer(offerId), 15);
-export const useMyOrders = () => useMarketQuery(marketKeys.myOrders(), marketApi.myOrders, 15);
+export const useMyOrders = (enabled = true) => useMarketQuery(marketKeys.myOrders(), marketApi.myOrders, 15, enabled);
 export const useOrder = (orderId: string) => useMarketQuery(marketKeys.order(orderId), () => marketApi.order(orderId), 10);
 export const useMyOffers = (enabled = true) => useMarketQuery(marketKeys.myOffers(), marketApi.myOffers, 15, enabled);
 export const useVendorOrders = (enabled = true) => useMarketQuery(marketKeys.vendorOrders(), marketApi.vendorOrders, 15, enabled);
 export const useEarnings = (enabled = true) => useMarketQuery(marketKeys.earnings(), marketApi.earnings, 30, enabled);
+export const useWalletBalances = (enabled = true) => useMarketQuery(marketKeys.wallet(), marketApi.walletBalances, 10, enabled);
 
 export function useVendor() {
   return useQuery({
