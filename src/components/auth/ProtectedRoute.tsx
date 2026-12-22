@@ -4,8 +4,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
-import { apiClient } from "@/lib/api/client";
-import type { User } from "@/types/auth";
 import { DashboardShellSkeleton } from "@/components/dashboard/DashboardShellSkeleton";
 type PersistApi = { persist?: { hasHydrated?: () => boolean } };
 
@@ -38,7 +36,6 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // Zustand state
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const setAuth = useAuthStore((s) => s.setAuth);
-  const setCookieAuth = useAuthStore((s) => s.setCookieAuth);
 
   const hasHydrated = (useAuthStore as unknown as PersistApi).persist?.hasHydrated?.() ?? true;
 
@@ -98,14 +95,11 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // 3. Try /auth/me with cookie auth
-    const res = await apiClient.get<{ user: User }>("/auth/me");
-
-    if (res.data?.user?.id) {
-      setCookieAuth(res.data.user);
-      setLoading(false);
-      return;
-    }
+    // No token: signed out. (A GET /auth/me "cookie session" check used to run
+    // here; it could never succeed — the backend answers { data: {...} }, not
+    // { user }, and its cookie isn't sent cross-site — and on a slow or waking
+    // backend its retries held this skeleton for up to about a minute before
+    // sending people to sign in.)
 
     // ❌ AUTH FAILED — DO NOT UNLOCK UI
     const publicVersion = PUBLIC_VERSIONS[window.location.pathname];
@@ -148,7 +142,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 
     verify();
-  }, [hasHydrated, isAuthenticated, router, setAuth, setCookieAuth]);
+  }, [hasHydrated, isAuthenticated, router, setAuth]);
 
   // Only the dashboard uses this guard, so show its frame while the session is
   // checked (the same skeleton DashboardLayoutClient shows while loading the user).

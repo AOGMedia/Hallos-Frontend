@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { SocialLoginButton } from '@/components/auth/SocialLoginButton';
-import { useAuth } from '@/hooks/useAuth';
+import { authApi } from '@/lib/api/auth';
 import GoogleIcon from '@/components/icons/GoogleIcon';
 import ChevronDownAltIcon from '@/components/icons/ChevronDownAltIcon';
 import type { AxiosError } from 'axios';
@@ -51,7 +51,9 @@ export function AuthForm({ mode, onSubmit, isLoading, error }: AuthFormProps) {
     agreeToTerms: false,
   });
 
-  const { loginWithGoogle: _loginWithGoogle } = useAuth();
+  // Straight to the API, not useAuth(): the page above already runs that hook,
+  // and a second copy here started its own /auth/me request.
+  const _loginWithGoogle = authApi.googleLogin;
   const isSignup = mode === 'signup';
 
   const handleSubmit = (e: FormEvent) => {

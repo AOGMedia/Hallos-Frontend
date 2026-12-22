@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { apiClient } from '@/lib/api/client';
-import type { User } from '@/types/auth';
 
 type PersistApi = { persist?: { hasHydrated?: () => boolean } };
 
@@ -22,8 +20,7 @@ export function RedirectIfAuthenticated({
   // Zustand state
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const setAuth = useAuthStore((s) => s.setAuth);
-  const setCookieAuth = useAuthStore((s) => s.setCookieAuth);
-  
+
   const hasHydrated = (useAuthStore as unknown as PersistApi).persist?.hasHydrated?.() ?? true;
   
   // Local loading to prevent flash of auth form
@@ -32,48 +29,33 @@ export function RedirectIfAuthenticated({
   useEffect(() => {
     if (!hasHydrated) return; // Wait for Zustand to load
 
-    const checkAuth = async () => {
-      try {
-        // Check localStorage token first
-        const token = localStorage.getItem('auth_token');
-        
-        if (token) {
-          // User has token, redirect them
-          setAuth(token);
-          router.replace(redirectTo);
-          return;
-        }
+    try {
+      // Check localStorage token first
+      const token = localStorage.getItem('auth_token');
 
-        // Check if user has valid session via cookie
-        if (!isAuthenticated) {
-          try {
-            const res = await apiClient.get<{ user: User }>('/auth/me');
-            
-            if (res.data?.user?.id) {
-              // User has valid session, redirect them
-              setCookieAuth(res.data.user);
-              router.replace(redirectTo);
-              return;
-            }
-          } catch {
-            // No valid session, user can stay on auth page
-          }
-        } else {
-          // User is already authenticated in store, redirect them
-          router.replace(redirectTo);
-          return;
-        }
-
-        // User is not authenticated, show auth page
-        setLoading(false);
-      } catch {
-        // Error checking auth, assume not authenticated
-        setLoading(false);
+      if (token) {
+        // User has token, redirect them
+        setAuth(token);
+        router.replace(redirectTo);
+        return;
       }
-    };
 
-    checkAuth();
-  }, [hasHydrated, isAuthenticated, router, setAuth, setCookieAuth, redirectTo]);
+      if (isAuthenticated) {
+        // User is already authenticated in store, redirect them
+        router.replace(redirectTo);
+        return;
+      }
+    } catch {
+      // Storage unavailable: treat as signed out
+    }
+
+    // Signed out: show the form at once. There used to be a GET /auth/me here for
+    // a cookie-only session, but it could never succeed (the backend answers
+    // { data: {...} }, not { user }, and its cookie isn't sent cross-site), and on
+    // a slow or waking backend its retries kept this page on "Loading..." for up
+    // to about a minute.
+    setLoading(false);
+  }, [hasHydrated, isAuthenticated, router, setAuth, redirectTo]);
 
   // Show loading while checking auth status
   if (!hasHydrated || loading) {

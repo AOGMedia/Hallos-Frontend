@@ -17,10 +17,19 @@ import type {
 import { apiClient } from './client';
 import { savePendingSignupReferral } from '@/lib/referral/pendingSignupReferral';
 
+/**
+ * Sign-in and sign-up requests get more time than the usual 10 s. Sign-up step 1
+ * checks the email's domain and waits up to 8 s for the email provider, and a
+ * backend that has just woken up answers slowly; at 10 s people saw "can't reach
+ * Hallos" while the server was still finishing. Writes are never retried, so
+ * waiting longer is the safe fix.
+ */
+const AUTH_WRITE = { timeout: 30000 };
+
 export const authApi = {
   // Signup (one step — used only as the fallback below)
   signup: async (data: SignupRequest): Promise<AuthResponse> => {
-    const response = await apiClient.post<AuthResponse>('/auth/signup', data);
+    const response = await apiClient.post<AuthResponse>('/auth/signup', data, AUTH_WRITE);
     return response.data;
   },
 
@@ -31,7 +40,7 @@ export const authApi = {
    */
   signupStart: async (data: SignupRequest): Promise<SignupStartResult> => {
     try {
-      const response = await apiClient.post<SignupCodeSent>('/auth/signup/start', data);
+      const response = await apiClient.post<SignupCodeSent>('/auth/signup/start', data, AUTH_WRITE);
       return { kind: 'verify', sent: response.data };
     } catch (error) {
       if ((error as { response?: { status?: number } }).response?.status === 404) {
@@ -43,39 +52,39 @@ export const authApi = {
 
   /** Sign-up step 2: the right code creates the account and returns the login token. */
   signupVerify: async (data: VerifySignupRequest): Promise<AuthResponse> => {
-    const response = await apiClient.post<AuthResponse>('/auth/signup/verify', data);
+    const response = await apiClient.post<AuthResponse>('/auth/signup/verify', data, AUTH_WRITE);
     return response.data;
   },
 
   signupResend: async (email: string): Promise<SignupCodeSent> => {
-    const response = await apiClient.post<SignupCodeSent>('/auth/signup/resend', { email });
+    const response = await apiClient.post<SignupCodeSent>('/auth/signup/resend', { email }, AUTH_WRITE);
     return response.data;
   },
 
   // Login
   login: async (data: LoginRequest): Promise<AuthResponse> => {
-    const response = await apiClient.post<AuthResponse>('/auth/login', data);
+    const response = await apiClient.post<AuthResponse>('/auth/login', data, AUTH_WRITE);
     return response.data;
   },
 
   // Forgot Password Steps
   forgotPassword: async (data: ForgotPasswordRequest): Promise<ForgotPasswordResponse> => {
-    const response = await apiClient.post<ForgotPasswordResponse>('/auth/forgot-password', data);
+    const response = await apiClient.post<ForgotPasswordResponse>('/auth/forgot-password', data, AUTH_WRITE);
     return response.data;
   },
 
   verifyResetOtp: async (data: VerifyResetOtpRequest): Promise<VerifyResetOtpResponse> => {
-    const response = await apiClient.post<VerifyResetOtpResponse>('/auth/verify-reset-otp', data);
+    const response = await apiClient.post<VerifyResetOtpResponse>('/auth/verify-reset-otp', data, AUTH_WRITE);
     return response.data;
   },
 
   resetPassword: async (data: ResetPasswordRequest): Promise<ResetPasswordResponse> => {
-    const response = await apiClient.post<ResetPasswordResponse>('/auth/reset-password', data);
+    const response = await apiClient.post<ResetPasswordResponse>('/auth/reset-password', data, AUTH_WRITE);
     return response.data;
   },
 
   resendResetOtp: async (data: ResendOtpRequest): Promise<ForgotPasswordResponse> => {
-    const response = await apiClient.post<ForgotPasswordResponse>('/auth/resend-reset-otp', data);
+    const response = await apiClient.post<ForgotPasswordResponse>('/auth/resend-reset-otp', data, AUTH_WRITE);
     return response.data;
   },
 
