@@ -5,7 +5,6 @@ import SearchIcon from "@/components/icons/SearchIcon";
 import {
   SquarePlay,
   Menu,
-  Bell,
   X,
   Search as SearchIconLucide,
   Upload,
@@ -18,6 +17,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { getMyVideos } from "@/lib/api/videos";
 import Image from "next/image";
+import { BellButton } from "@/features/inbox";
 
 interface HeaderProps {
   stats: {
@@ -145,15 +145,8 @@ export function Header({ stats, onToggleSidebar }: HeaderProps) {
                   <SearchIconLucide size={17} />
                 </button>
 
-                {/* Notification Bell */}
-                <button
-                  onClick={() => router.push("/dashboard/notifications")}
-                  className="relative p-2 text-[#888c94] hover:text-text-primary transition-colors"
-                  aria-label="Notifications"
-                >
-                  <Bell size={17} />
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#f5313b] rounded-full" />
-                </button>
+                {/* Notification Bell (dot only when something is unread) */}
+                <BellButton size={17} />
 
                 {/* More: events, blog… (bottom sheet on phones) */}
                 <MoreMenu variant="mobile" />
@@ -235,15 +228,8 @@ export function Header({ stats, onToggleSidebar }: HeaderProps) {
 
               <div className="w-px h-8 bg-border opacity-20" />
 
-              {/* Notification Bell */}
-              <button
-                onClick={() => router.push("/dashboard/notifications")}
-                className="relative p-2 text-[#888c94] hover:text-text-primary transition-colors"
-                aria-label="Notifications"
-              >
-                <Bell size={20} />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#f5313b] rounded-full" />
-              </button>
+              {/* Notification Bell (dot only when something is unread) */}
+              <BellButton size={20} />
 
               {/* More: events, blog… */}
               <MoreMenu variant="desktop" />

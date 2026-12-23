@@ -21,7 +21,7 @@ export function MoneyTrail({ order, as }: { order: Order; as: "buyer" | "seller"
   const spot = spotOf(order);
   const { escrow } = order;
   const amount =
-    spot === "seller" ? escrow.releasedMinor + (as === "buyer" ? escrow.feeMinor : 0) : spot === "buyer" ? escrow.refundedMinor : as === "seller" ? order.sellerNetMinor : order.grossMinor;
+    spot === "seller" ? escrow.releasedMinor - (as === "seller" ? escrow.feeMinor : 0) : spot === "buyer" ? escrow.refundedMinor : as === "seller" ? order.sellerNetMinor : order.grossMinor;
   const caption =
     spot === "hallos"
       ? "Held safely by Hallos"

@@ -204,7 +204,7 @@ function makeOrder(offer: MockOffer, quantity: number, at = now()): MockOrder {
 /** Everything goes to the seller, minus the fee. Credits your wallet when it's your sale. */
 function release(order: MockOrder, at = now()): void {
   const f = fee(order.grossMinor);
-  order.escrow = { state: "released", feeMinor: f, releasedMinor: order.grossMinor - f, refundedMinor: 0, settledAt: at };
+  order.escrow = { state: "released", feeMinor: f, releasedMinor: order.grossMinor, refundedMinor: 0, settledAt: at };
   order.stage = "complete";
   if (order.buyer) state().wallet[order.currency] += order.grossMinor - f;
 }
@@ -358,7 +358,7 @@ function earnings(): Earnings {
       const paid = sales.filter((o) => o.currency === currency && o.escrow.releasedMinor > 0);
       return {
         currency,
-        releasedMinor: paid.reduce((t, o) => t + o.escrow.releasedMinor, 0),
+        releasedMinor: paid.reduce((t, o) => t + o.escrow.releasedMinor - o.escrow.feeMinor, 0),
         feesMinor: paid.reduce((t, o) => t + o.escrow.feeMinor, 0),
         heldMinor: Object.values(held).reduce((a, b) => a + b, 0),
         held,
@@ -368,7 +368,7 @@ function earnings(): Earnings {
     released: sales
       .filter((o) => o.escrow.releasedMinor > 0)
       .sort((a, b) => (b.escrow.settledAt ?? "").localeCompare(a.escrow.settledAt ?? ""))
-      .map((o) => ({ orderId: o.id, title: o.offer.title, amountMinor: o.escrow.releasedMinor, currency: o.currency, at: o.escrow.settledAt ?? o.createdAt })),
+      .map((o) => ({ orderId: o.id, title: o.offer.title, amountMinor: o.escrow.releasedMinor - o.escrow.feeMinor, currency: o.currency, at: o.escrow.settledAt ?? o.createdAt })),
   };
 }
 

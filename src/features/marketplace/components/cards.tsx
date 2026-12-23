@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, Download, Package, Sparkles, type LucideIcon } from "lucide-react";
-import { TYPE_LABEL, formatMinor, dateLabel, orderHeadline } from "../lib";
+import { TYPE_LABEL, formatMinor, dateLabel, orderHeadline, sellerMoney } from "../lib";
 import type { OfferCard as OfferCardData, Order, ProductType, StoreSummary } from "../types";
 import { Pill } from "./ui";
 
@@ -151,7 +151,7 @@ export function OrderRow({ order, href, onClick, as = "buyer" }: { order: Order;
         </p>
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <Pill tone={headline.tone}>{headline.label}</Pill>
-          <p className="shrink-0 text-[15px] font-semibold tabular-nums text-white">{formatMinor(as === "seller" ? order.sellerNetMinor : order.grossMinor, order.currency)}</p>
+          <p className="shrink-0 text-[15px] font-semibold tabular-nums text-white">{formatMinor(as === "seller" ? sellerMoney(order).netMinor : order.grossMinor, order.currency)}</p>
         </div>
       </div>
       {href || onClick ? <ChevronRight className="h-5 w-5 shrink-0 text-white/30" aria-hidden /> : null}

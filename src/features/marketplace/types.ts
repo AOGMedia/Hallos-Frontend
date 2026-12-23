@@ -128,6 +128,7 @@ export interface Escrow {
   state: "held" | "released" | "refunded" | "split";
   /** Hallos's fee, taken only from what is released. */
   feeMinor: number;
+  /** What left the hold towards the seller, fee included: the seller got `releasedMinor - feeMinor`. */
   releasedMinor: number;
   refundedMinor: number;
   settledAt: string | null;

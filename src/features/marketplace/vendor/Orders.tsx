@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Send, Truck } from "lucide-react";
 import { marketApi, marketKeys, useVendorOrders } from "../api";
-import { dayLabel, elapsed, formatMinor, needsSeller, newIdempotencyKey, timeLeft } from "../lib";
+import { dayLabel, elapsed, formatMinor, needsSeller, newIdempotencyKey, sellerMoney, timeLeft } from "../lib";
 import { OfferCover, OrderList, RowsSkeleton } from "../components/cards";
 import { MoneyTrail } from "../components/MoneyTrail";
 import { ProblemThread } from "../components/Thread";
@@ -194,11 +194,12 @@ function Deadline({ order }: { order: Order }) {
 }
 
 function Figures({ order }: { order: Order }) {
+  const money = sellerMoney(order);
   return (
     <dl className="grid grid-cols-3 gap-2 rounded-2xl bg-[#0f1422] p-3 text-center">
       <Figure label="Paid" value={formatMinor(order.grossMinor, order.currency)} />
-      <Figure label="Hallos fee" value={formatMinor(order.grossMinor - order.sellerNetMinor, order.currency)} />
-      <Figure label="You get" value={formatMinor(order.sellerNetMinor, order.currency)} strong />
+      <Figure label="Hallos fee" value={formatMinor(money.feeMinor, order.currency)} />
+      <Figure label={money.settled ? "You got" : "You get"} value={formatMinor(money.netMinor, order.currency)} strong />
     </dl>
   );
 }

@@ -76,6 +76,16 @@ export const orderHeadline = (order: Order, as: "buyer" | "seller" = "buyer"): L
 /** Stages where the money is still held. */
 export const isHeld = (order: Order) => order.escrow.state === "held";
 
+/**
+ * The seller's side of the money. While it's held: what they'll get if the buyer
+ * confirms. Once settled: what actually reached them (released minus the fee),
+ * so a refund shows 0 and a split shows only their part.
+ */
+export function sellerMoney(order: Order): { feeMinor: number; netMinor: number; settled: boolean } {
+  if (isHeld(order)) return { feeMinor: order.grossMinor - order.sellerNetMinor, netMinor: order.sellerNetMinor, settled: false };
+  return { feeMinor: order.escrow.feeMinor, netMinor: Math.max(0, order.escrow.releasedMinor - order.escrow.feeMinor), settled: true };
+}
+
 /** The buyer needs to confirm or report. */
 export const needsBuyer = (order: Order) => order.stage === "delivered";
 
