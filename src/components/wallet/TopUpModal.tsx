@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { X, AlertCircle } from 'lucide-react';
 import { initializeTopUp } from '@/lib/api/wallet';
+import { checkoutDestination } from '@/lib/payments/checkout';
 
 interface TopUpModalProps {
   isOpen: boolean;
@@ -38,8 +39,9 @@ export function TopUpModal({ isOpen, onClose, currency }: TopUpModalProps) {
       setError(null);
       try {
         const res = await initializeTopUp({ currency, amount: num });
-        if (res.success && res.authorizationUrl) {
-          window.open(res.authorizationUrl, '_blank');
+        const url = checkoutDestination(res, { title: 'Wallet top-up', total: res.total, currency });
+        if (res.success && url) {
+          window.open(url, '_blank');
           onClose();
         }
       } catch (err: unknown) {

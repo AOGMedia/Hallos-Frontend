@@ -18,6 +18,8 @@ interface PaymentState {
   purchasedContent: Record<string, boolean>;
   supportedCurrencies: string[];
   gatewayMapping: Record<string, PaymentGateway>;
+  /** Whop's processing fee per currency it serves (percent + fixed), shown before checkout. */
+  buyerFees: Record<string, { percent: number; fixed: number }>;
   defaultCurrency: string;
   fetchConfig: () => Promise<void>;
   
@@ -70,6 +72,7 @@ export const usePaymentStore = create<PaymentState>()(
       purchasedContent: {},
       supportedCurrencies: [],
       gatewayMapping: {},
+      buyerFees: {},
       defaultCurrency: 'NGN',
       
       accessType: 'individual',
@@ -82,6 +85,7 @@ export const usePaymentStore = create<PaymentState>()(
            set({ 
              supportedCurrencies: config.supportedCurrencies,
              gatewayMapping: config.gatewayMapping,
+             buyerFees: config.buyerFees ?? {},
              defaultCurrency: config.defaultCurrency
            })
         } catch (e) {

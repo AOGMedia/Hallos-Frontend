@@ -12,6 +12,7 @@ import type { FreebieItem } from '@/types/freebie';
 import { Edit2, Check, RotateCcw } from 'lucide-react';
 import { useFreebieDetail, useUpdateFreebiePrice, useDeleteFreebie, usePurchaseFreebie, freebieKeys } from '@/hooks/useFreebies';
 import { usePaymentStore } from '@/store/paymentStore';
+import { checkoutDestination } from '@/lib/payments/checkout';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface Props {
@@ -118,7 +119,10 @@ export function FreebieDetailModal({ freebieId, isOpen, onClose }: Props) {
     try {
       const res = await purchaseMutation.mutateAsync({ id: freebie.id, currency });
       if (res.success && res.data) {
-        const url = res.data.authorizationUrl || res.data.sessionUrl;
+        const url = checkoutDestination(
+          { ...res.data, gateway: res.gateway },
+          { title: freebie.title, total: res.total, currency: res.currency },
+        );
         if (url) window.open(url, '_blank');
       }
     } catch (err) {

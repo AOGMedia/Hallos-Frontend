@@ -7,6 +7,7 @@ import { initializePayment, verifyPayment } from "@/lib/api/payments";
 import { apiClient } from "@/lib/api/client";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { v4 as uuidv4 } from 'uuid';
+import { checkoutDestination } from "@/lib/payments/checkout";
 
 export function PaymentModal() {
   const router = useRouter();
@@ -15,7 +16,8 @@ export function PaymentModal() {
     price,
     currency,
     supportedCurrencies,
-    // gatewayMapping,
+    gatewayMapping,
+    buyerFees,
     defaultCurrency,
     isInitializing,
     isVerifying,
@@ -104,7 +106,12 @@ export function PaymentModal() {
         return;
       }
 
-      const url = toAbsoluteUrl(res.data.authorizationUrl ?? res.data.checkoutUrl);
+      // Whop opens its embedded checkout on our own page; the others go to their hosted page.
+      const destination = checkoutDestination(res.data, {
+        total: res.data.pricing?.total,
+        currency: res.data.currency ?? selectedCurrency,
+      });
+      const url = res.data.gateway === "whop" ? destination : toAbsoluteUrl(destination);
       if (!url) {
         setError(res.message || "No checkout URL returned. Please try another currency.");
         if (checkoutWindowRef.current) checkoutWindowRef.current.close();
@@ -203,6 +210,14 @@ export function PaymentModal() {
               {price ? `${selectedCurrency} ${price}` : 'Loading...'}
             </span>
           </div>
+          {gatewayMapping[selectedCurrency] === "whop" ? (
+            <p className="text-muted-small">
+              Secure checkout by Whop
+              {buyerFees?.[selectedCurrency]
+                ? `. A processing fee (${buyerFees[selectedCurrency].percent}% + ${selectedCurrency} ${buyerFees[selectedCurrency].fixed}) is added at checkout.`
+                : "."}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-2 mb-4">

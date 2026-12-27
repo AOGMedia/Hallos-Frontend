@@ -16,9 +16,15 @@ export interface CampaignRegisterResponse {
   success: boolean;
   message: string;
   authorizationUrl: string;
-  accessCode: string;
+  accessCode?: string;
   reference: string;
   registrationId: string;
+  gateway?: "paystack" | "whop";
+  /** Whop: the checkout to embed and where Whop returns the buyer. */
+  checkoutConfigurationId?: string;
+  environment?: "production" | "sandbox";
+  returnUrl?: string;
+  total?: number;
 }
 
 export const useCampaignRegistration = () => {

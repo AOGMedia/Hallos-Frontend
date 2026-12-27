@@ -1,7 +1,7 @@
 import { apiClient } from './client'
 
 export type ContentType = 'video' | 'live' | 'live_class' | 'special_course' | 'course' | 'live_series' | 'freebie'
-export type PaymentGateway = 'paystack' | 'stripe'
+export type PaymentGateway = 'paystack' | 'stripe' | 'whop'
 
 export interface CheckAccessResponse {
   success: boolean
@@ -49,12 +49,24 @@ export interface InitializePaymentResponse {
     checkoutUrl?: string
     gateway?: PaymentGateway
     currency?: string
+    /** Whop: the checkout to embed on /payments/checkout, and where Whop returns the buyer. */
+    checkoutConfigurationId?: string
+    environment?: 'production' | 'sandbox'
+    returnUrl?: string
+    /** Whop: the buyer pays the item price plus Whop's processing fee. */
+    pricing?: { amount: number; buyerFee: number; total: number }
+    failoverFrom?: PaymentGateway
   }
 }
 
 export interface VerifyPaymentResponse {
   success: boolean
   message?: string
+  /** Whop hasn't confirmed yet: ask again in a few seconds. */
+  pending?: boolean
+  gateway?: PaymentGateway
+  amount?: number
+  currency?: string
   purchase?: {
     id: string
     userId: string | number
@@ -90,6 +102,8 @@ export interface PaymentConfig {
   supportedCurrencies: string[]
   gatewayMapping: Record<string, PaymentGateway>
   defaultCurrency: string
+  /** Whop's fee added for the buyer, per currency served by Whop: percent + fixed amount. */
+  buyerFees?: Record<string, { percent: number; fixed: number }>
 }
 
 export async function getPaymentConfig(): Promise<PaymentConfig> {
@@ -179,6 +193,11 @@ export async function initializePayment(payload: {
                 cached: boolean; 
                 paymentUrl?: string; 
                 reference: string; 
+                checkoutConfigurationId?: string;
+                environment?: 'production' | 'sandbox';
+                returnUrl?: string;
+                total?: number;
+                buyerFee?: number;
             } 
         }>(`/api/courses/purchase`, purchasePayload, { headers });
 
@@ -201,7 +220,13 @@ export async function initializePayment(payload: {
                reference: res.data.payment?.reference,
                // sessionId: res.data.payment?.gateway !== 'paystack' ? res.data.payment?.reference : undefined,
                currency: purchasePayload.currency,
-               gateway: res.data.payment?.gateway as PaymentGateway
+               gateway: res.data.payment?.gateway as PaymentGateway,
+               checkoutConfigurationId: res.data.payment?.checkoutConfigurationId,
+               environment: res.data.payment?.environment,
+               returnUrl: res.data.payment?.returnUrl,
+               ...(res.data.payment?.total != null
+                 ? { pricing: { amount: res.data.pricing?.finalPrice ?? 0, buyerFee: res.data.payment?.buyerFee ?? 0, total: res.data.payment.total } }
+                 : {})
              }
            };
         } else {
@@ -228,7 +253,7 @@ export async function initializePayment(payload: {
   return res.data
 }
 
-export async function verifyPayment(reference: string, currency: string, idempotencyKey?: string): Promise<VerifyPaymentResponse> {
+export async function verifyPayment(reference: string, currency: string, idempotencyKey?: string, providerPaymentId?: string): Promise<VerifyPaymentResponse> {
   const headers: Record<string, string> = {}
   if (idempotencyKey) {
     headers['Idempotency-Key'] = idempotencyKey
@@ -240,7 +265,7 @@ export async function verifyPayment(reference: string, currency: string, idempot
     `/api/payments/verify/${encodeURIComponent(reference)}`, 
     undefined, 
     { 
-      params: { currency },
+      params: { currency, ...(providerPaymentId ? { payment: providerPaymentId } : {}) },
       headers
     }
   )

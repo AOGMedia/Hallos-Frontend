@@ -8,6 +8,7 @@ import { formatMoney } from "../lib/draft";
 import { success, tap } from "../lib/haptics";
 import { PrimaryButton, Segmented, Sheet } from "../components/ui";
 import { contestantApi, type QuizPage, type RegisterResult } from "./api";
+import { checkoutDestination } from "@/lib/payments/checkout";
 
 type PayMethod = "wallet" | "card";
 
@@ -52,8 +53,15 @@ export function RegisterSheet({
         ...(needsTeam ? (viaLink ? { teamToken: teamToken! } : { teamId: teamId! }) : {}),
       });
       if (result.status === "checkout") {
-        // Off to the gateway; it sends them back to this page.
-        window.location.assign(result.url);
+        // Off to the gateway; it sends them back to this page. Whop opens embedded on our own page.
+        const destination =
+          result.gateway === "whop" && result.whop
+            ? checkoutDestination(
+                { gateway: "whop", authorizationUrl: result.url, ...result.whop },
+                { title: quiz.title, total: result.whop.total, currency },
+              )
+            : result.url;
+        window.location.assign(destination ?? result.url);
         return;
       }
       success();

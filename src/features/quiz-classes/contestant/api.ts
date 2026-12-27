@@ -125,7 +125,15 @@ export interface RegisterInput {
   teamToken?: string;
 }
 
-export type RegisterResult = { status: "confirmed"; registration: Registration } | { status: "checkout"; url: string };
+export type RegisterResult =
+  | { status: "confirmed"; registration: Registration }
+  | {
+      status: "checkout";
+      url: string;
+      gateway?: "paystack" | "stripe" | "whop";
+      /** Whop: the checkout to embed on our own page (falls back to url). */
+      whop?: { checkoutConfigurationId: string; environment: "production" | "sandbox"; returnUrl: string; buyerFee?: number; total?: number };
+    };
 
 const BASE = "/api/live-quiz";
 const id = (value: string) => encodeURIComponent(value);

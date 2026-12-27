@@ -45,19 +45,40 @@ function CampaignSuccessContent() {
       return;
     }
 
+    // Whop returns with ?status=canceled when the buyer backs out: nothing was charged.
+    if (params.get("gateway") === "whop" && params.get("status") === "canceled") {
+      setError("Payment cancelled. You haven’t been charged.");
+      setStatus("error");
+      return;
+    }
+    const paymentId = params.get("gateway") === "whop" ? params.get("payment") : null;
+    let cancelled = false;
+
     const verify = async () => {
       setStatus("verifying");
       setError(undefined);
       try {
-        const res = await apiClient.get<CampaignVerifyPaymentResponse>(
-          `/api/payments/verify/${encodeURIComponent(reference)}`,
-          { params: { currency: "NGN" } }
-        );
-        if (res.data.success) {
-          setData(res.data);
-          setStatus("success");
-        } else {
-          setError(res.data.message || "Payment failed, please try again.");
+        // Whop may take a few seconds to confirm (202 pending): ask again, up to about a minute.
+        for (let attempt = 0; attempt < 20 && !cancelled; attempt += 1) {
+          const res = await apiClient.get<CampaignVerifyPaymentResponse & { pending?: boolean }>(
+            `/api/payments/verify/${encodeURIComponent(reference)}`,
+            { params: { currency: "NGN", ...(paymentId ? { payment: paymentId } : {}) } }
+          );
+          if (res.data.pending) {
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+            continue;
+          }
+          if (res.data.success) {
+            setData(res.data);
+            setStatus("success");
+          } else {
+            setError(res.data.message || "Payment failed, please try again.");
+            setStatus("error");
+          }
+          return;
+        }
+        if (!cancelled) {
+          setError("We’re still confirming your payment. Your ticket will be emailed to you as soon as it’s confirmed.");
           setStatus("error");
         }
       } catch (err: unknown) {
@@ -68,7 +89,10 @@ function CampaignSuccessContent() {
     };
 
     verify();
-  }, [reference, router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [reference, router, params]);
 
   const onDownloadReceipt = async () => {
     if (!ticketRef.current || !reference) return;

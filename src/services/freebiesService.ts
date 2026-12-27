@@ -75,11 +75,14 @@ export const freebiesService = {
   initiatePurchase: async (id: string, currency: string, couponCode?: string) => {
     const response = await apiClient.post<{
       success: boolean;
-      gateway: 'paystack' | 'stripe';
+      gateway: 'paystack' | 'stripe' | 'whop';
       currency: string;
       originalPrice: number;
       finalPrice: number;
       couponApplied: boolean;
+      /** Whop: the buyer's processing fee and the total charged. */
+      buyerFee?: number;
+      total?: number;
       error?: string;
       data: {
         authorizationUrl?: string;
@@ -87,6 +90,9 @@ export const freebiesService = {
         sessionId?: string;
         sessionUrl?: string;
         reference: string;
+        checkoutConfigurationId?: string;
+        environment?: 'production' | 'sandbox';
+        returnUrl?: string;
       };
     }>(`/api/freebies/${id}/purchase`, { currency, couponCode }, {
       headers: {
@@ -100,6 +106,8 @@ export const freebiesService = {
     const response = await apiClient.post<{
       success: boolean;
       alreadyProcessed: boolean;
+      /** Not confirmed yet: ask again in a few seconds. */
+      pending?: boolean;
       message: string;
       error?: string;
       freebieAccess?: Record<string, unknown>;
