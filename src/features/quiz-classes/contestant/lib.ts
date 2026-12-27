@@ -3,11 +3,14 @@ import type { QuizCard, QuizPage } from "./api";
 /**
  * Coming back from card checkout: the gateway adds its reference to our return
  * link. Stripe: ?payment=done&session_id=cs_...; Paystack: ?payment=done&reference=LQR-...
- * (older Paystack links use trxref). Null when this isn't a return from checkout.
+ * (older Paystack links use trxref); Whop: ?payment=done&gateway=whop&reference=LQW-...
+ * plus its own &payment=pay_...&status=succeeded|failed|canceled.
+ * Null when this isn't a return from checkout.
  */
 export function paymentReturn(params: URLSearchParams): { reference: string | null; cancelled: boolean } | null {
   const payment = params.get("payment");
   if (payment === "cancelled") return { reference: null, cancelled: true };
+  if (params.get("gateway") === "whop" && params.get("status") === "canceled") return { reference: null, cancelled: true };
   if (payment !== "done") return null;
   const reference = params.get("session_id") || params.get("reference") || params.get("trxref");
   return { reference: reference && reference.length <= 120 ? reference : null, cancelled: false };
@@ -16,7 +19,7 @@ export function paymentReturn(params: URLSearchParams): { reference: string | nu
 /** The link without the checkout leftovers, so a refresh doesn't verify again. */
 export function withoutPaymentParams(href: string): string {
   const url = new URL(href);
-  for (const key of ["payment", "session_id", "reference", "trxref"]) url.searchParams.delete(key);
+  for (const key of ["payment", "session_id", "reference", "trxref", "gateway", "status", "currency"]) url.searchParams.delete(key);
   return url.pathname + url.search + url.hash;
 }
 

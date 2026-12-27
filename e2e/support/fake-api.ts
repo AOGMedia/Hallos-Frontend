@@ -147,6 +147,12 @@ export class FakeApi {
     seasons: new Map<string, FakeSeason>(),
     /** Every join-all request body, newest last. */
     joinAlls: [] as Json[],
+    /** Which gateway takes card payments (Whop opens its embedded checkout on our own page). */
+    cardGateway: "paystack" as "paystack" | "whop",
+    /** Answers for /api/payments/verify/:reference, in order (the last one repeats). */
+    verifyReplies: new Map<string, Array<{ status: number; body: Json }>>(),
+    /** Every verify request: reference and its query string. */
+    verifyCalls: [] as Array<{ reference: string; query: Record<string, string> }>,
   };
 
   /** A repeating show on the public side: `count` open episodes a week apart. Returns the show id and episodes. */
@@ -380,6 +386,17 @@ export class FakeApi {
       return ok({ id: "host-1", email: "host@example.com", firstname: "Ada", lastname: "Host", role: "user" });
     }
 
+    // ----- Payments: the return page asks whether a checkout was paid -----
+    const verifyMatch = /^\/api\/payments\/verify\/([^/]+)$/.exec(path);
+    if (verifyMatch) {
+      const reference = decodeURIComponent(verifyMatch[1]);
+      this.state.verifyCalls.push({ reference, query: Object.fromEntries(url.searchParams) });
+      const queue = this.state.verifyReplies.get(reference);
+      if (!queue?.length) return fail(404, "Payment not found.");
+      const next = queue.length > 1 ? queue.shift()! : queue[0];
+      return reply(next.status, next.body);
+    }
+
     const base = "/api/live-quiz";
     if (!path.startsWith(base)) return fail(404, "Not here.");
     const rest = path.slice(base.length);
@@ -533,7 +550,8 @@ export class FakeApi {
         this.state.balance[currency] = balance - amount;
         return ok({ status: "confirmed", registration: this.confirm(q, "wallet", teamId, { status: "paid", amount, currency, refundReason: null }) });
       }
-      const reference = currency === "USD" ? `cs_test_${this.state.nextId++}` : `LQR-${this.state.nextId++}`;
+      const whop = this.state.cardGateway === "whop";
+      const reference = whop ? `LQW-${this.state.nextId++}` : currency === "USD" ? `cs_test_${this.state.nextId++}` : `LQR-${this.state.nextId++}`;
       this.state.checkouts.set(reference, { quizId: q.id, amount, currency, teamId });
       this.state.registrations.set(q.id, {
         id: `reg-${q.id}`,
@@ -545,6 +563,21 @@ export class FakeApi {
         cancelledAt: null,
         isTest: false,
       });
+      if (whop) {
+        const origin = request.headers()["origin"] ?? "http://localhost";
+        const config = `ch_fake${this.state.nextId++}`;
+        return ok({
+          status: "checkout",
+          url: `https://whop.com/checkout/${config}/`,
+          gateway: "whop",
+          whop: {
+            checkoutConfigurationId: config,
+            environment: "production",
+            returnUrl: `${origin}/quiz-classes/${q.id}?payment=done&gateway=whop&reference=${reference}&currency=${currency}`,
+            total: Math.round(amount * 1.05 * 100) / 100,
+          },
+        });
+      }
       return ok({ status: "checkout", url: `https://checkout.fake/${reference}` });
     }
 

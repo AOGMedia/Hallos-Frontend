@@ -6,6 +6,7 @@ import { initializePayment, verifyPayment } from "@/lib/api/payments";
 import { apiClient } from "@/lib/api/client";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { v4 as uuidv4 } from "uuid";
+import { checkoutDestination } from "@/lib/payments/checkout";
 import { X, Check, Loader2, CreditCard } from "lucide-react";
 import { CouponInput } from "@/components/checkout/CouponInput";
 import { CouponValidationData } from "@/types/coupon";
@@ -260,9 +261,12 @@ export function CourseEnrollmentModal() {
           return;
         }
   
-        const url = toAbsoluteUrl(
-          res.data.authorizationUrl ?? res.data.checkoutUrl
-        );
+        // Whop opens its embedded checkout on our own page; the others go to their hosted page.
+        const destination = checkoutDestination(res.data, {
+          total: res.data.pricing?.total,
+          currency: res.data.currency,
+        });
+        const url = res.data.gateway === "whop" ? destination : toAbsoluteUrl(destination);
         if (!url) {
           setError(
             res.message || "No checkout URL returned. Please try another currency."

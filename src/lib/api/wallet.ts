@@ -275,8 +275,14 @@ export interface TopUpInitializePayload {
 
 export interface TopUpInitializeResponse {
   success: boolean;
-  gateway: 'paystack' | 'stripe';
+  gateway: 'paystack' | 'stripe' | 'whop';
   authorizationUrl: string;
+  /** Whop: the checkout to embed, the return link, and the total with Whop's fee. */
+  checkoutConfigurationId?: string;
+  environment?: 'production' | 'sandbox';
+  returnUrl?: string;
+  buyerFee?: number;
+  total?: number;
   accessCode?: string;
   sessionId?: string;
   reference: string;
@@ -286,13 +292,17 @@ export interface TopUpInitializeResponse {
 
 export interface TopUpVerifyPayload {
   reference: string;
-  gateway: 'paystack' | 'stripe';
+  gateway: 'paystack' | 'stripe' | 'whop';
   sessionId?: string;
+  /** Whop: the pay_… id Whop added to the return link. */
+  paymentId?: string;
 }
 
 export interface TopUpVerifyResponse {
   success: boolean;
   message: string;
+  /** Whop hasn't confirmed yet: ask again in a few seconds. */
+  pending?: boolean;
   wallet: WalletBalance;
   transaction: {
     reference: string;

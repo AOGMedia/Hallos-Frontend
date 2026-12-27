@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { initializePayment } from "@/lib/api/payments";
 import { v4 as uuidv4 } from "uuid";
+import { checkoutDestination } from "@/lib/payments/checkout";
 import { Loader2, CreditCard } from "lucide-react";
 import { usePaymentStore } from "@/store/paymentStore";
 import { CouponInput } from "@/components/checkout/CouponInput";
@@ -174,7 +175,8 @@ export function SeriesPricingCard({
         return;
       }
 
-      const url = res.data?.authorizationUrl ?? res.data?.checkoutUrl;
+      // Whop opens its embedded checkout on our own page; the others go to their hosted page.
+      const url = checkoutDestination(res.data, { total: res.data?.pricing?.total, currency: res.data?.currency });
 
       if (!url) {
         setPaymentError(res.message || "No checkout URL returned. Please try again.");

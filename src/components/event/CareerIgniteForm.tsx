@@ -10,6 +10,7 @@ import { careerIgniteFormFields as baseFormFields } from "./careerIgniteMockData
 import { useFeaturedEvent } from "./FeaturedEventContext";
 import { formatNaira } from "@/data/featuredEvent";
 import { useCampaignRegistration } from "@/hooks/useCampaignRegistration";
+import { checkoutDestination } from "@/lib/payments/checkout";
 import { useSignedIn } from "@/hooks/useSignedIn";
 import {
   clearRegistrationDraft,
@@ -173,14 +174,15 @@ export function CareerIgniteForm() {
 
     try {
       const response = await registerCampaign(payload);
-      // Redirect to Paystack in new window
-      if (response.authorizationUrl) {
+      // Paystack's page, or Whop's checkout embedded on our own page, in the new tab.
+      const checkoutUrl = checkoutDestination(response, { title: "Event registration", total: response.total, currency: "NGN" });
+      if (checkoutUrl) {
         if (paymentTab && !paymentTab.closed) {
           paymentTab.opener = null;
-          paymentTab.location.assign(response.authorizationUrl);
+          paymentTab.location.assign(checkoutUrl);
         } else {
           // The browser didn't allow a new tab: pay in this tab instead of doing nothing.
-          window.location.assign(response.authorizationUrl);
+          window.location.assign(checkoutUrl);
         }
         // No success state here as per request; waiting for payment verification
       } else {

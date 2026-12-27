@@ -12,7 +12,12 @@ import { freebiesService } from "@/services/freebiesService";
 import { useQueryClient } from "@tanstack/react-query";
 import { freebieKeys } from "@/hooks/useFreebies";
 
-type VerifyStatus = "idle" | "verifying" | "success" | "error";
+type VerifyStatus = "idle" | "verifying" | "pending" | "slow" | "success" | "error";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Whop can take a few seconds to confirm: ask every 3 s for about a minute. */
+const WHOP_POLLS = 20;
+const WHOP_POLL_MS = 3000;
 
 export default function VerifyPaymentPage() {
   return (
@@ -40,7 +45,7 @@ function VerifyPaymentClient() {
   const contentTypeParam = (params.get("contentType") as ContentType | null) ?? null;
   const contentIdParam = params.get("contentId") ?? "";
 
-  // Auto-detect gateway if not provided
+  // Auto-detect gateway if not provided (Whop's return link always says gateway=whop)
   // Paystack sends 'trxref', Stripe sends 'session_id'
   const detectedGateway = (gatewayParam ?? 
     (params.get("trxref") ? "paystack" :
@@ -66,6 +71,10 @@ function VerifyPaymentClient() {
   const [videoTitle, setVideoTitle] = useState<string | undefined>(undefined);
 
   const processedRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
 
   useEffect(() => {
     const ref = referenceParam;
@@ -83,6 +92,65 @@ function VerifyPaymentClient() {
 
     // Get currency from URL params or default based on gateway
     const currency = params.get("currency") || (gateway === "paystack" ? "NGN" : "USD");
+
+    // ── Whop: confirmed from Whop by our backend (never from the status in this link) ──
+    if (gateway === "whop") {
+      if (params.get("status") === "canceled") {
+        setError("Payment cancelled. You haven’t been charged.");
+        setStatus("error");
+        processedRef.current = null;
+        return;
+      }
+      const paymentId = params.get("payment") ?? undefined;
+      const isTopUp = ref.startsWith("topup_");
+      const isFreebie = contentTypeParam === "freebie";
+      const ask = () =>
+        isFreebie
+          ? freebiesService.verifyPurchase(contentIdParam, ref, currency)
+          : isTopUp
+            ? verifyTopUp({ reference: ref, gateway: "whop", paymentId })
+            : verifyPayment(ref, currency, crypto.randomUUID(), paymentId);
+      const run = async () => {
+        for (let attempt = 0; attempt < WHOP_POLLS && mountedRef.current; attempt += 1) {
+          const res = await ask();
+          if (res.pending) {
+            setStatus("pending");
+            await sleep(WHOP_POLL_MS);
+            continue;
+          }
+          if (!res.success) {
+            setError(res.message || "Payment verification failed.");
+            setStatus("error");
+            processedRef.current = null;
+            return;
+          }
+          if (isFreebie) {
+            markContentAsPurchased("freebie", contentIdParam, userId);
+            queryClient.invalidateQueries({ queryKey: freebieKeys.lists() });
+            queryClient.invalidateQueries({ queryKey: freebieKeys.detail(contentIdParam) });
+            setPurchaseInfo({ message: res.message || "Purchase verified. You now have full access.", contentType: "freebie", contentId: contentIdParam });
+          } else if (isTopUp) {
+            fetchBalance();
+            const t = (res as { transaction?: { amount?: number; currency?: string } }).transaction;
+            setPurchaseInfo({ message: res.message, currency: t?.currency, amount: t?.amount != null ? String(t.amount) : undefined });
+          } else {
+            const p = (res as Awaited<ReturnType<typeof verifyPayment>>).purchase;
+            if (p) markContentAsPurchased(p.contentType, p.contentId, userId);
+            setPurchaseInfo({ amount: p?.amount, currency: p?.currency, contentType: p?.contentType, contentId: p?.contentId, message: res.message });
+          }
+          setStatus("success");
+          return;
+        }
+        if (mountedRef.current) setStatus("slow");
+      };
+      run().catch((err: unknown) => {
+        const e = err as { response?: { data?: { message?: string } }; message?: string };
+        setError(e?.response?.data?.message || e?.message || "Failed to verify payment.");
+        setStatus("error");
+        processedRef.current = null;
+      });
+      return;
+    }
 
     if (contentTypeParam === "freebie") {
       freebiesService.verifyPurchase(contentIdParam, ref, currency)
@@ -254,6 +322,38 @@ function VerifyPaymentClient() {
               <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               <div className="text-medium font-semibold">Verifying your payment…</div>
               <div className="text-description">Please wait while we confirm your purchase.</div>
+            </div>
+          )}
+
+          {(status === "pending" || status === "slow") && (
+            <div className="flex flex-col items-center gap-3 text-text-primary">
+              {status === "pending" ? (
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              ) : null}
+              <div className="text-medium font-semibold text-center">
+                {status === "pending" ? "Confirming your payment…" : "Still confirming your payment"}
+              </div>
+              <div className="text-description text-center">
+                {status === "pending"
+                  ? "Whop is confirming your payment. This usually takes a few seconds; please keep this page open."
+                  : "Whop hasn’t confirmed it yet. If you paid, it unlocks automatically within a few minutes and you’ll get an email. You won’t be charged twice."}
+              </div>
+              {status === "slow" ? (
+                <div className="flex items-center gap-3 mt-2">
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="px-6 py-[12px] rounded-full bg-primary text-white hover:opacity-90"
+                  >
+                    Check again
+                  </button>
+                  <button
+                    onClick={onBack}
+                    className="px-6 py-[12px] rounded-full border border-[rgba(106,87,229,1)] bg-[rgba(106,87,229,0.01)] hover:bg-[rgba(106,87,229,0.05)] text-[#eaeaea]"
+                  >
+                    Back to dashboard
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 
